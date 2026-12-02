@@ -16,18 +16,14 @@ cover:
 ---
 
 {{< tldr >}}
-V4.1-Flash 把 global KV 壓到 **890 bytes**。
-這是每個 token 的用量。
+V4.1-Flash 把 global KV 壓到每個 token **890 bytes**。
 大約是 V4-Flash 的 1/4，V1 的 1/437。
 同期 backbone 從 284B 長到 552B，接近一倍。
 這個反差比 benchmark 更說明問題。
 
 壓縮分三層。
-CED 讓 decoder 的 global KV 從 encoder 投影。
-來源是最後一層。
-prefill 的 global 分支只跑一半的層。
-CSA2 讓相鄰層共用 main KV、indexer K 與 Top-K。
-但它們不共用 query。
+CED 讓 decoder 的 global KV 從 encoder 最後一層投影，prefill 的 global 分支只跑一半的層。
+CSA2 讓相鄰層共用 main KV、indexer K 與 Top-K，但不共用 query。
 FP4 再把 KV 從 FP8 砍一半。
 部署時用 SWA Bounded Replay 把短期窗口移出 SSD。
 persistent KV 降到 1/8。
@@ -45,8 +41,7 @@ sparse selection 可能選錯。
 兩句話擺在一起，重點就換了。
 長 context 的競爭不再問「模型能吃多長」。
 現在問同一份 1M context 要佔多少記憶體。
-還要問它重算幾次。
-以及每次 cache miss 付多少錢。
+還要問它重算幾次、每次 cache miss 付多少錢。
 
 但它在壓 KV 的同時，把 backbone 從 284B 拉到 552B。
 骨幹變大、cache 變小，怎麼同時成立？
@@ -61,8 +56,7 @@ sparse selection 可能選錯。
 - prefill 每 token 啟用 8B，decode 每 token 啟用 16B
 - context 上限 1M，最大輸出 384K
 
-10 月 17 日換成 `DeepSeek-V4.1-Flash-1017`。
-數字不一樣。
+10 月 17 日換成 `DeepSeek-V4.1-Flash-1017`，數字就變了。
 Hugging Face 上的 safetensors 張量加總約 **763B**。
 精確數字是 763,205,315,794。
 
@@ -96,13 +90,10 @@ global 分支只跑 20 層。
 
 Agent 改變了 inference 的形狀。
 
-一般聊天是短輸入、長輸出。
-agent 是長輸入、多次工具呼叫。
+一般聊天是短輸入、長輸出；agent 則是長輸入配多次工具呼叫。
 每次工具呼叫都可能 cache miss。
-一輪任務裡，模型反覆讀工具輸出。
-重送 context，再生成下一步。
-輸入可以遠長於輸出。
-prefill 不是跑一次，是跑很多次。
+一輪任務裡，模型反覆讀工具輸出、重送 context 再生成下一步。
+輸入往往遠長於輸出，prefill 得跑很多次。
 
 論文的原話是：
 
@@ -287,9 +278,7 @@ decoder 用共享換精細度。
 
 ### 與 V4 的差別：拿掉 HCA
 
-V4 用的是 CSA + HCA 的 hybrid。
-CSA 負責壓縮的 sparse attention。
-HCA 負責重度壓縮的 global 通道。
+V4 用的是 CSA + HCA 混搭：CSA 負責壓縮的 sparse attention，HCA 負責重度壓縮的 global 通道。
 V4.1-Flash 改成 pure CSA2，拿掉 HCA。
 
 簡化不一定會變好。
@@ -389,9 +378,7 @@ SWA Bounded Replay 是部署策略的壓縮。
 - Persistent KV：存在 SSD 或 host memory，用來做 prefix reuse。它包含 global KV，也可能包含 SWA KV。
 
 V4 的 persistent KV 同時存 global KV 與 SWA KV。
-SWA KV 只存兩個時間點。
-prompt 結束，與 output 結束。
-多輪對話時從那裡恢復。
+SWA KV 只存 prompt 結束與 output 結束兩個時間點，多輪對話時從那裡恢復。
 實際部署中，SWA KV 幾乎占 persistent KV 一半。
 
 問題是 SWA KV 的重用窗口只有幾分鐘。
@@ -471,10 +458,8 @@ Engram 是 conditional memory。
 
 ### DSpark
 
-DSpark 是 speculative decoding 模組。
-它先猜幾個 token，再讓主模型驗證。
-模組有 3 個 Transformer block。
-sliding window 是 128。
+DSpark 是 speculative decoding 模組，先猜幾個 token 再讓主模型驗證。
+模組有 3 個 Transformer block，sliding window 為 128。
 一次 forward 平行算 5 個 draft positions。
 Markov head 建模 draft token 依賴。
 confidence head 預測 acceptance probability。
@@ -801,9 +786,7 @@ CSA2 的關鍵是知道什麼不能共享。
 表達力會塌。
 CSA2 把共享停在 cache 與 index。
 查詢與 SWA KV 仍歸各層。
-平衡點很細。
-共享夠多，才有儲存效益。
-共享夠少，才不犧牲深度。
+這個平衡點很細：共享夠多才有儲存效益，共享夠少才不犧牲深度。
 
 ### 用可接受的近似換 storage
 
