@@ -1,38 +1,36 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Projects on Jay Fu 的科技部落格</title><link>https://jiejiefu.github.io/blog/projects/</link><description>Recent content in Projects on Jay Fu 的科技部落格</description><generator>Hugo -- 0.170.0</generator><language>zh-tw</language><lastBuildDate>Sun, 18 Oct 2026 00:00:00 +0000</lastBuildDate><atom:link href="https://jiejiefu.github.io/blog/projects/index.xml" rel="self" type="application/rss+xml"/><item><title>半導體設備 Edge AI 平台：從感測器資料到智慧決策的端到端系統設計</title><link>https://jiejiefu.github.io/blog/projects/edge-ai-platform-ppt169/</link><pubDate>Sun, 18 Oct 2026 00:00:00 +0000</pubDate><guid>https://jiejiefu.github.io/blog/projects/edge-ai-platform-ppt169/</guid><description>介紹半導體設備 Edge AI／PHM 平台的端到端架構，涵蓋感測器資料處理、機器學習、Flask 後端、AI Agent、邊緣部署、故障處理與系統擴充。</description><content:encoded><![CDATA[<aside class="tldr" role="note" aria-label="TL;DR">
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Projects on Jay Fu 的科技部落格</title><link>https://jiejiefu.github.io/blog/projects/</link><description>Recent content in Projects on Jay Fu 的科技部落格</description><generator>Hugo -- 0.171.0</generator><language>zh-tw</language><lastBuildDate>Wed, 02 Dec 2026 00:00:00 +0000</lastBuildDate><atom:link href="https://jiejiefu.github.io/blog/projects/index.xml" rel="self" type="application/rss+xml"/><item><title>半導體設備 Edge AI 平台：從感測器資料到智慧決策的端到端系統設計</title><link>https://jiejiefu.github.io/blog/projects/edge-ai-platform-ppt169/</link><pubDate>Sun, 18 Oct 2026 00:00:00 +0000</pubDate><guid>https://jiejiefu.github.io/blog/projects/edge-ai-platform-ppt169/</guid><description>介紹半導體設備 Edge AI／PHM 平台的端到端架構，涵蓋感測器資料處理、機器學習、Flask 後端、AI Agent、邊緣部署、故障處理與系統擴充。</description><content:encoded><![CDATA[<aside class="tldr" role="note" aria-label="TL;DR">
   <p class="tldr__label">TL;DR</p>
   <ul>
 <li>五層架構：React／MUI、Flask API、分析、邊緣執行、SQLite／檔案持久化。</li>
 <li>平台端以有界 deque 批次緩衝特徵（500 筆或約 5 秒），但不是持久化佇列。</li>
 <li>即時推論在 Edge；中央負責蓄流、監控、離線訓練與 DTW 分析。</li>
 <li>PHM 結合 RMS／FFT、One-Class SVM、DTW 與 PCA 漂移監控；判讀仍由工程師負責。</li>
-<li>AI Agent 是受控的應用程式用戶端：工具白名單、授權、驗證與稽核紀錄由後端強制執行，不依賴 LLM 提示詞。</li>
+<li>AI Agent 是受控的應用程式用戶端。工具白名單、授權、驗證與稽核紀錄由後端強制執行，不依賴 LLM 提示詞。</li>
 <li>部署從 Docker Compose 邊緣單體開始；待量測證明有必要，才解耦為獨立 Worker。</li>
 </ul>
-<p><strong>總結：</strong> 可靠性來自可追溯的資料、明確的故障行為與受治理的 Agent。</p>
+<p>可靠性來自可追溯的資料、明確的故障行為與受治理的 Agent。</p>
 </aside>
 
 <h2 id="前言">前言</h2>
-<p>這篇文章介紹我參與開發的 <strong>Edge AI／PHM（Prognostics and Health Management，故障預測與健康管理）平台</strong>。平台涵蓋感測器資料處理、機器學習、設備端推論、健康度監控、後端服務與生成式 AI Agent，目標是把原本分散的資料分析與模型應用，收攏成一套可操作、可追蹤且能持續演進的工程系統。</p>
-<p>本文不會只列出使用了哪些技術，而是沿著實際的系統設計脈絡，回答幾個問題：</p>
+<p>本文介紹一套半導體設備 <strong>Edge AI／PHM（Prognostics and Health Management，故障預測與健康管理）平台</strong>。平台涵蓋感測器資料處理、機器學習、設備端推論、健康度監控、後端服務與生成式 AI Agent。目標是收攏原本分散的資料分析與模型應用。系統設計強調可操作、可追蹤且能持續演進。</p>
+<p>文章沿著實際的系統設計脈絡，回答幾個關鍵問題：</p>
 <ul>
 <li>為什麼需要整合 Edge AI 平台？</li>
 <li>如何設計從感測器到模型推論的端到端資料流？</li>
 <li>如何在缺乏故障標籤的情境下進行異常偵測？</li>
-<li>如何讓 LLM 使用真實的設備資料，而不是直接生成未經驗證的答案？</li>
-<li>為什麼現階段選擇 Flask、SQLite 與 Docker Compose，而不是一開始就採用完整的分散式架構？</li>
+<li>如何讓 LLM 使用真實設備資料，而不是直接生成未經驗證的答案？</li>
+<li>為什麼現階段選擇 Flask、SQLite 與 Docker Compose，而不是一開始就採用分散式架構？</li>
 <li>當資料量與併發需求增加時，系統應該如何演進？</li>
 </ul>
-<p>文章也會討論目前架構的限制與可能的改善方向。對我而言，理解系統的瓶頸、設計選擇與演進路線，與把當下功能做好同樣重要。</p>
 <blockquote>
-<p><strong>專案說明：</strong> 本文為個人技術展示與面試簡報的延伸版本。涉及公司、客戶及內部專案的識別資訊均已移除，相關資料與情境亦經去識別化或虛擬化處理。文中的架構描述不應被解讀為特定客戶或生產環境的完整規格。</p>
+<p><strong>專案說明：</strong> 本文為個人技術展示與簡報的延伸版本。涉及公司、客戶及內部專案的識別資訊均已移除，相關資料與情境亦經去識別化處理。文中的架構描述不應被解讀為特定客戶或生產環境的完整規格。</p>
 </blockquote>
 <hr>
 <h2 id="1-專案總覽建立從感測器到工程決策的完整流程">1. 專案總覽：建立從感測器到工程決策的完整流程</h2>
 <p><img alt="專案總覽：半導體設備 Edge AI 平台" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/01_project_overview.png"></p>
 <h3 id="11-專案定位">1.1 專案定位</h3>
-<p>這套平台的核心目標，是將感測器資料、機器學習模型、設備端推論、監控告警與 AI 輔助診斷整合成一條完整的工程工作流程。</p>
-<p>整體流程可以分成五個階段：</p>
-<p><strong>Sensor Data → Edge Signal Processing → Edge Inference → Platform Monitoring → AI Agent</strong></p>
+<p>這套平台整合感測器資料、機器學習模型、設備端推論與監控告警。最後再透過 AI 輔助診斷，串成一條工程工作流程。</p>
+<p>整體流程分成五個階段：</p>
 <pre class="mermaid">flowchart LR
     A[感測器資料] --&gt; B[Edge 切段與特徵萃取]
     B --&gt; C[Edge 健康推論]
@@ -40,14 +38,13 @@
     D --&gt; E[健康度監控與告警]
     E --&gt; F[AI Agent]
     F --&gt; G[工程決策]</pre><ol>
-<li><strong>Sensor Data：</strong> 收集設備振動、溫度等感測器資料。</li>
-<li><strong>Edge Signal Processing：</strong> 在設備端以 2 kHz 取樣、30 秒 chunk、2000／250 視窗，萃取 87 維時域與頻域特徵。</li>
-<li><strong>Edge Inference：</strong> 以 OCSVM/IForest 計算健康分數，降低對遠端服務的即時依賴。</li>
-<li><strong>Platform Monitoring：</strong> 以 HTTP POST 接收特徵，經有界佇列批次寫入 SQLite，持續追蹤健康度與告警。</li>
-<li><strong>AI Agent：</strong> 整合設備狀態、歷史紀錄與分析工具，協助工程師理解異常並整理後續處置建議。</li>
+<li>Sensor Data：收集設備振動、溫度等感測器資料。</li>
+<li>Edge Signal Processing：在設備端以 2 kHz 取樣、30 秒 chunk、2000／250 視窗，萃取 87 維時域與頻域特徵。</li>
+<li>Edge Inference：以 OCSVM／IForest 計算健康分數，降低對遠端服務的即時依賴。</li>
+<li>Platform Monitoring：以 HTTP POST 接收特徵，經有界佇列批次寫入 SQLite，持續追蹤健康度與告警。</li>
+<li>AI Agent：整合設備狀態、歷史紀錄與分析工具，協助工程師理解異常並整理後續處置建議。</li>
 </ol>
-<p>中央端另負責離線模型訓練、PCA 漂移分析與 DTW 序列比對，與 Edge 即時路徑分開。</p>
-<p>這五個階段並非彼此獨立的工具，而是透過資料格式、API、模型檔案與狀態管理串接起來的系統。</p>
+<p>中央端另負責離線模型訓練、PCA 漂移分析與 DTW 序列比對，與 Edge 即時路徑分開。這五個階段透過資料格式、API、模型檔案與狀態管理串接成一套系統。</p>
 <h3 id="12-四大核心能力">1.2 四大核心能力</h3>
 <table>
 	<thead>
@@ -80,15 +77,15 @@
 			</tr>
 	</tbody>
 </table>
-<p>即時路徑的切段、特徵與健康推論在 Edge；平台端負責緩衝、持久化、監控與告警，中央端另負責離線訓練與 DTW／PCA 分析。</p>
-<p>平台使用 React 建立操作介面，Flask 提供後端 API，SQLite 負責資料持久化，Docker Compose 管理容器化服務，並透過 AI Agent 把資料分析延伸到自然語言互動。</p>
+<p>即時路徑的切段、特徵與健康推論在 Edge 執行。平台端負責緩衝、持久化、監控與告警，中央端負責離線訓練與 DTW／PCA 分析。</p>
+<p>平台使用 React 建立操作介面，Flask 提供後端 API，SQLite 負責資料持久化。整體以 Docker Compose 管理容器化服務，並透過 AI Agent 把資料分析延伸到自然語言互動。</p>
 <hr>
 <h2 id="2-為什麼需要-edge-ai-平台">2. 為什麼需要 Edge AI 平台？</h2>
 <p><img alt="為什麼需要 Edge AI 平台" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/02_why.png"></p>
 <p>模型只是生產系統的一部分；資料路徑與維運控制才決定它是否有用。</p>
 <h3 id="21-三個關鍵工程問題">2.1 三個關鍵工程問題</h3>
-<p><strong>整合成本高。</strong> 資料接入、前處理、模型執行、API、Dashboard 與告警分散在不同元件；介面不清時，一個小改動就會牽動多個模組。</p>
-<p><strong>資料血緣不完整。</strong> 工程師需要知道特徵或分數來自哪些資料、模型與設定；缺乏追溯性時，分析難以重現與比較。</p>
+<p><strong>整合成本高。</strong> 資料接入、前處理、模型執行、API、Dashboard 與告警分散在不同元件。介面不清時，一個小改動就會牽動多個模組。</p>
+<p><strong>資料血緣不完整。</strong> 工程師需要知道特徵或分數來自哪些資料、模型與設定。缺乏追溯性時，分析難以重現與比較。</p>
 <p><strong>模型部署週期過長。</strong> 開發環境能跑，不代表能在現場包裝、設定、安裝與更新。</p>
 <h3 id="22-整合後的改善">2.2 整合後的改善</h3>
 <p>平台把資料接入到營運使用的路徑標準化。</p>
@@ -118,7 +115,7 @@
 			</tr>
 	</tbody>
 </table>
-<p>三項指標需搭配定義與基準解讀；部署週期改善不等於模型準確率提升，資料血緣同步也不代表資料品質問題消失。</p>
+<p>三項指標需搭配定義與基準解讀。部署週期改善不等於模型準確率提升，資料血緣同步也不代表資料品質問題消失。</p>
 <hr>
 <h2 id="3-系統架構五層整合設計">3. 系統架構：五層整合設計</h2>
 <p><img alt="系統組裝與架構設計" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/03_system_architecture.png"></p>
@@ -186,18 +183,17 @@
 			</tr>
 	</tbody>
 </table>
-<p>分層是職責邊界，不是獨立部署的微服務：前端不直接存取資料庫，模型推論與 UI 分離以利重複使用。</p>
-<p>邊緣執行在本機讀取感測器，降低網路依賴並讓高頻樣本留在設備端；切分取決於延遲、運算、網路、資料量與部署限制。</p>
-<p>即時路徑的特徵萃取與健康推論在 L4 Edge；L3 負責離線訓練、批次分析與模型管理。</p>
+<p>分層是職責邊界，不是獨立部署的微服務。前端不直接存取資料庫，模型推論也與 UI 分離以利重複使用。</p>
+<p>邊緣執行在本機讀取感測器，降低網路依賴並讓高頻樣本留在設備端。切分取決於延遲、運算、網路、資料量與部署限制。即時路徑的特徵萃取與健康推論在 L4 Edge；L3 負責離線訓練、批次分析與模型管理。</p>
 <h3 id="32-前端與後端如何協作">3.2 前端與後端如何協作？</h3>
-<p>前端使用 React 18、Material UI 與 React Flow；後端使用 Flask REST API，並以 Blueprint 分離感測器、模型、設備、使用者與 Agent 等領域。</p>
+<p>前端使用 React 18、Material UI 與 React Flow。後端使用 Flask REST API，並以 Blueprint 分離感測器、模型、設備、使用者與 Agent 等領域。</p>
 <ul>
-<li><strong>REST API：</strong> 查詢資料、更新設定、提交訓練任務。</li>
-<li><strong>Polling：</strong> 定期取得設備狀態。</li>
-<li><strong>Server-Sent Events（SSE）：</strong> 接收伺服器事件與 Agent 串流。</li>
+<li>REST API：查詢資料、更新設定、提交訓練任務。</li>
+<li>Polling：定期取得設備狀態。</li>
+<li>Server-Sent Events（SSE）：接收伺服器事件與 Agent 串流。</li>
 </ul>
 <h3 id="33-如何看待系統效能資料">3.3 如何看待系統效能資料？</h3>
-<p>延遲指標須使用一致的量測起訖點，區分平均、P95、P99 與冷啟動；不同來源的數字不應直接相加。</p>
+<p>延遲指標須使用一致的量測起訖點，區分平均、P95、P99 與冷啟動。不同來源的數字不應直接相加。</p>
 <hr>
 <h2 id="4-端到端資料流從高頻訊號到健康度監控">4. 端到端資料流：從高頻訊號到健康度監控</h2>
 <p><img alt="端到端資料流" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/04_end_to_end_data_flow.png"></p>
@@ -211,35 +207,35 @@
     G --&gt; H[&#34;SQLite&lt;br/&gt;10,000 筆特徵&#34;]</pre><pre class="mermaid">flowchart LR
     I[&#34;健康度分數&lt;br/&gt;與異常結果&#34;] --&gt; J[&#34;儀表板 /&lt;br/&gt;報告 / 告警&#34;]
     J --&gt; K[&#34;工程師檢視&lt;br/&gt;與處置&#34;]</pre><h3 id="41-stage-1edge-訊號處理與健康推論">4.1 Stage 1：Edge 訊號處理與健康推論</h3>
-<p>感測器以 2 kHz 取樣，Edge 端累積 30 秒 chunk；切段時使用 2000 樣本窗（約 1 秒）與 250 跳距，萃取 87 維時域／頻域特徵，再以 OCSVM/IForest 計算健康分數。這條路徑讓高頻資料留在設備端，只把特徵與分數送出去。</p>
+<p>感測器以 2 kHz 取樣，Edge 端累積 30 秒 chunk。切段時使用 2000 樣本窗（約 1 秒）與 250 跳距，萃取 87 維時域／頻域特徵。接著再以 OCSVM／IForest 計算健康分數。這條路徑讓高頻資料留在設備端，只把特徵與分數送出去。</p>
 <h3 id="42-stage-2平台蓄流與批次入庫">4.2 Stage 2：平台蓄流與批次入庫</h3>
-<p>平台以 <code>collections.deque(maxlen=5000)</code> 作為有界記憶體緩衝，每 5 秒批次寫入、單批最多 500 筆特徵，SQLite 保留上限為 10,000 筆特徵。這讓高頻 I/O 不與查詢競爭。</p>
+<p>平台以 <code>collections.deque(maxlen=5000)</code> 作為有界記憶體緩衝，每 5 秒批次寫入、單批最多 500 筆特徵。SQLite 保留上限為 10,000 筆特徵，讓高頻 I/O 不與查詢競爭。</p>
 <pre class="mermaid">flowchart LR
     A[&#34;HTTP POST 特徵&#34;] --&gt; B[&#34;有界記憶體佇列&#34;]
     B --&gt; C[&#34;批次寫出 Worker&#34;]
-    C --&gt; D[&#34;SQLite 特徵庫&#34;]</pre><p>有界佇列滿載時會丟棄最舊資料，適合限制記憶體用量，但<strong>不是可靠訊息佇列</strong>；若每筆特徵都必須完整保存，需額外設計持久化佇列、溢位處理、背壓與遺失監控。</p>
+    C --&gt; D[&#34;SQLite 特徵庫&#34;]</pre><p>有界佇列滿載時會丟棄最舊資料，適合限制記憶體用量，但<strong>不是可靠訊息佇列</strong>。若每筆特徵都必須完整保存，需額外設計持久化佇列、溢位處理、背壓與遺失監控。</p>
 <h3 id="43-stage-3監控告警與-agent-分析">4.3 Stage 3：監控、告警與 Agent 分析</h3>
-<p>平台以 APScheduler 每 5 分鐘進行健康檢查，前端每 10 秒輪詢最新狀態，並透過 SSE 接收 Agent 串流。<strong>異常偵測辨識偏離，根因分析提出解釋</strong>，後者需結合歷史資料、設備知識與工程師驗證，不能只憑一個分數斷言故障。</p>
+<p>平台以 APScheduler 每 5 分鐘進行健康檢查，前端每 10 秒輪詢最新狀態，並透過 SSE 接收 Agent 串流。<strong>異常偵測辨識偏離，根因分析提出解釋。</strong> 後者需結合歷史資料、設備知識與工程師驗證，不能只憑一個分數斷言故障。</p>
 <hr>
 <h2 id="5-ml--phm-pipeline如何從感測器資料辨識異常">5. ML &amp; PHM Pipeline：如何從感測器資料辨識異常？</h2>
 <p><img alt="ML &amp; PHM Pipeline" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/05_ml_phm_pipeline.png"></p>
-<p>PHM 結合領域知識、訊號處理、統計分析與機器學習；沒有單一演算法能回答所有設備健康問題。</p>
+<p>PHM 結合領域知識、訊號處理、統計分析與機器學習。沒有單一演算法能回答所有設備健康問題。</p>
 <p>即時路徑的特徵萃取與健康推論在 Edge；中央端負責離線訓練、批次分析與歷史比較。</p>
 <h3 id="51-訊號特徵">5.1 訊號特徵</h3>
 <p>常見的訊號特徵包括：</p>
 <ul>
-<li><strong>RMS（Root Mean Square）：</strong> 描述訊號整體能量，常用於振動強度。</li>
-<li><strong>峰值（Peak）：</strong> 視窗內最大絕對振幅。</li>
-<li><strong>峭度（Kurtosis）：</strong> 描述分布尾部與衝擊性；解讀取決於分布假設與實作方式。</li>
-<li><strong>FFT（Fast Fourier Transform）：</strong> 將時域訊號轉為頻域成分，觀察主要頻率與頻譜變化。</li>
+<li>RMS（Root Mean Square）：描述訊號整體能量，常用於振動強度。</li>
+<li>峰值（Peak）：視窗內最大絕對振幅。</li>
+<li>峭度（Kurtosis）：描述分布尾部與衝擊性，解讀取決於分布假設與實作方式。</li>
+<li>FFT（Fast Fourier Transform）：將時域訊號轉為頻域成分，觀察主要頻率與頻譜變化。</li>
 </ul>
-<p>在本平台，Edge 端以 2 kHz 取樣、30 秒 chunk、2000 樣本窗與 250 跳距，將一個視窗整理成 87 維時域／頻域特徵。</p>
+<p>在本平台，Edge 端以 2 kHz 取樣、30 秒 chunk、2000 樣本窗與 250 跳距，將一個視窗整理成 87 維特徵。</p>
 <p>對訊號 \(x = [x_1, x_2, \ldots, x_N]\)，RMS 定義為：</p>
 $$
 \mathrm{RMS} = \sqrt{\frac{1}{N}\sum_{i=1}^{N} x_i^2}
-$$<p>特徵定義、視窗大小、取樣率、單位與前處理必須一致；否則看到的變化可能來自流程，而不是設備。</p>
+$$<p>特徵定義、視窗大小、取樣率、單位與前處理必須一致。否則看到的變化可能來自流程，而不是設備。</p>
 <h3 id="52-one-class-svm異常偵測">5.2 One-Class SVM：異常偵測</h3>
-<p>One-Class SVM 以正常資料學習決策邊界，標記邊界外的觀測；適合故障標籤很少的情境。</p>
+<p>One-Class SVM 以正常資料學習決策邊界，標記邊界外的觀測，適合故障標籤很少的情境。</p>
 <ul>
 <li>以具代表性的正常運轉資料建立基準。</li>
 <li>特徵尺度保持一致。</li>
@@ -247,7 +243,7 @@ $$<p>特徵定義、視窗大小、取樣率、單位與前處理必須一致；
 <li>監控誤報與漏報；異常分數不是診斷。</li>
 <li>運轉條件或設備改變時重新檢視基準。</li>
 </ul>
-<p>執行位置：One-Class SVM 主要用於 Edge 端的即時健康推論；中央端可做離線訓練與分析。</p>
+<p>One-Class SVM 主要用於 Edge 端的即時健康推論；中央端可做離線訓練與分析。</p>
 <pre class="mermaid">flowchart LR
     A[&#34;歷史正常資料&#34;] --&gt; B[&#34;特徵標準化&#34;]
     B --&gt; C[&#34;訓練 One-Class SVM&#34;]
@@ -256,12 +252,12 @@ $$<p>特徵定義、視窗大小、取樣率、單位與前處理必須一致；
 <p>DTW（Dynamic Time Warping）衡量時間軸或長度不同的序列相似度，適合比較事件時間有位移的模式。</p>
 $$
 D(i,j) = d(x_i,y_j) + \min\left\{ D(i-1,j),\; D(i,j-1),\; D(i-1,j-1) \right\}
-$$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量並避免不合理的對齊。<strong>DTW 不是萬用解</strong>；結果取決於參考序列、距離度量、正規化與領域條件。</p>
-<p>執行位置：DTW 目前是中央網頁的離線分析，不在 Edge 即時路徑上。</p>
+$$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量並避免不合理的對齊。<strong>DTW 不是萬用解</strong>，結果取決於參考序列、距離度量、正規化與領域條件。</p>
+<p>DTW 目前是中央網頁的離線分析，不在 Edge 即時路徑上。</p>
 <h3 id="54-pca漂移監控">5.4 PCA：漂移監控</h3>
-<p>PCA（Principal Component Analysis）將相關特徵線性投影到較少的主成分；以歷史基準比較新資料，可觀察分布變化。</p>
-<p>漂移不等於故障；製程配方改變、感測器更換、運轉條件或前處理版本不同，都可能造成漂移。</p>
-<p>執行位置：PCA 用於 Edge 健康模型的特徵基準，也用於中央離線漂移分析。</p>
+<p>PCA（Principal Component Analysis）將相關特徵線性投影到較少的主成分。以歷史基準比較新資料，可觀察分布變化。</p>
+<p>漂移不等於故障。製程配方改變、感測器更換、運轉條件或前處理版本不同，都可能造成漂移。</p>
+<p>PCA 用於 Edge 健康模型的特徵基準，也用於中央離線漂移分析。</p>
 <pre class="mermaid">flowchart LR
     A[&#34;歷史基準特徵&#34;] --&gt; B[&#34;擬合 PCA 模型&#34;]
     B --&gt; C[&#34;參考特徵空間&#34;]
@@ -313,9 +309,10 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 <h2 id="6-backend-engineering讓資料模型與服務可維護">6. Backend Engineering：讓資料、模型與服務可維護</h2>
 <p><img alt="後端工程" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/06_backend_engineering.png"></p>
 <h3 id="61-flask-與-blueprint-模組化">6.1 Flask 與 Blueprint 模組化</h3>
-<p>後端以 Flask 建立 REST API，依領域拆分 Blueprint：感測器資料、ML 分析、邊緣管理、維護、Agent、使用者與權限。<strong>Blueprint 只負責路由歸屬</strong>；業務邏輯過度集中時，仍須抽離 Service Layer 與資料存取層。</p>
+<p>後端以 Flask 建立 REST API，依領域拆分 Blueprint：感測器、ML、邊緣管理、維護、Agent、使用者與權限。<strong>Blueprint 只負責路由歸屬</strong>。業務邏輯過度集中時，仍須抽離 Service Layer 與資料存取層。</p>
 <h3 id="62-身分驗證與權限控制">6.2 身分驗證與權限控制</h3>
-<p>平台以 LDAP／Active Directory 驗證身分，JWT 驗證後續 API 請求。Authentication 確認身分；Authorization 檢查每個受保護操作。JWT 需有效期與簽章，密鑰不得寫死；<strong>有效 token 仍須依角色與資源範圍授權</strong>，敏感操作不能只靠前端隱藏按鈕。</p>
+<p>平台以 LDAP／Active Directory 驗證身分，JWT 驗證後續 API 請求。Authentication 確認身分；Authorization 檢查每個受保護操作。</p>
+<p>JWT 需有效期與簽章，密鑰不得寫死。<strong>有效 token 仍須依角色與資源範圍授權</strong>，敏感操作不能只靠前端隱藏按鈕。</p>
 <pre class="mermaid">flowchart LR
     A[&#34;使用者登入&#34;] --&gt; B[&#34;LDAP / Active Directory 分身驗證&#34;]
     B --&gt; C[&#34;核發 JWT Access Token&#34;]
@@ -325,18 +322,18 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 <li><code>edge_ai.db</code>：使用者、專案、設定、模型歷程。</li>
 <li><code>vibration.db</code>：振動特徵、健康分數與告警。</li>
 </ul>
-<p>SQLAlchemy 管理存取，<code>ATTACH DATABASE</code> 支援跨庫查詢；但<strong>分庫不保證跨庫交易原子性</strong>，備份、還原、版本與併發寫入仍需測試。即時監控與查詢以特徵欄位為主；原始資料欄位不是主要查詢路徑。</p>
+<p>SQLAlchemy 管理存取，<code>ATTACH DATABASE</code> 支援跨庫查詢。但<strong>分庫不保證跨庫交易原子性</strong>，備份、還原、版本與併發寫入仍需測試。即時監控與查詢以特徵欄位為主；原始資料欄位不是主要查詢路徑。</p>
 <h3 id="64-背景任務與模型生命週期">6.4 背景任務與模型生命週期</h3>
-<p>APScheduler 執行週期性工作（健康檢查、漂移檢查、報表、維護摘要）；工作需容忍重試、失敗與部分完成。<strong>多個 Web Worker 同時啟動 scheduler 會重複執行</strong>，需專用 scheduler 或單一擁有者機制。<code>ModelBuildingHistory</code> 保存模型版本、訓練資料參考、設定、時間與評估結果；建置狀態需區分失敗與未啟動。</p>
+<p>APScheduler 執行週期性工作，包含健康檢查、漂移檢查、報表與維護摘要。這些工作需容忍重試、失敗與部分完成。<strong>多個 Web Worker 同時啟動 scheduler 會重複執行</strong>，需專用 scheduler 或單一擁有者機制。</p>
+<p><code>ModelBuildingHistory</code> 保存模型版本、訓練資料參考、設定、時間與評估結果。建置狀態需區分失敗與未啟動。</p>
 <pre class="mermaid">stateDiagram-v2
     [*] --&gt; building
     building --&gt; completed
     building --&gt; failed</pre><hr>
 <h2 id="7-ai-agent從自然語言查詢到可控的工程工具">7. AI Agent：從自然語言查詢到可控的工程工具</h2>
 <p><img alt="AI Agent 架構" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/07_ai_agent_architecture.png"></p>
-<p>AI Agent 將自然語言請求轉成受控的資料查詢與分析流程；重點是權限、可追溯性與執行邊界。</p>
+<p>AI Agent 將自然語言請求轉成受控的資料查詢與分析流程。重點是權限、可追溯性與執行邊界。</p>
 <h3 id="71-工具範例">7.1 工具範例</h3>
-<p>Agent 可使用的工具包括：</p>
 <table>
 	<thead>
 			<tr>
@@ -382,7 +379,7 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
     F --&gt; G{&#34;是否需要更多證據？&#34;}
     G --&gt;|&#34;是&#34;| B
     G --&gt;|&#34;否&#34;| H[&#34;LLM 摘要與說明&#34;]
-    H --&gt; I[&#34;前端 SSE 串流&#34;]</pre><p>LLM 決定查詢與分析步驟；SQL、檔案存取與運算由後端工具執行。這能降低即時數值被憑空編造的風險，但<strong>不能消除幻覺</strong>；回答應引用查詢結果、時間範圍與資料來源。</p>
+    H --&gt; I[&#34;前端 SSE 串流&#34;]</pre><p>LLM 決定查詢與分析步驟；SQL、檔案存取與運算由後端工具執行。這能降低即時數值被憑空編造的風險，但<strong>不能消除幻覺</strong>。回答應引用查詢結果、時間範圍與資料來源。</p>
 <h3 id="73-工具治理與安全">7.3 工具治理與安全</h3>
 <p>模型提出動作，後端強制執行規則：</p>
 <ul>
@@ -394,16 +391,16 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 </ul>
 <p>提示詞與唯讀 SQL 都不是安全邊界；限制與強制執行須落在應用程式與工具。</p>
 <h3 id="74-推理與執行分工">7.4 推理與執行分工</h3>
-<p>LLM 負責理解任務、規劃與摘要；Python 工具負責查詢與運算；後端負責權限、驗證與執行邊界。這能讓運算可測試，但<strong>增加協調、延遲與失敗點</strong>；應與單一模型或確定性流程比較。</p>
+<p>LLM 負責理解任務、規劃與摘要；Python 工具負責查詢與運算；後端負責權限、驗證與執行邊界。這能讓運算可測試，但<strong>增加協調、延遲與失敗點</strong>，應與單一模型或確定性流程比較。</p>
 <h3 id="75-sse">7.5 SSE</h3>
-<p>SSE 以單向 HTTP 串流進度與部分結果，讓使用者看到多步執行狀態；實作需定義事件類型、錯誤、連線逾時與重連。串流<strong>不能取代後端日誌或持久化任務狀態</strong>；需要雙向互動時再評估 WebSocket。</p>
+<p>SSE 以單向 HTTP 串流進度與部分結果，讓使用者看到多步執行狀態。實作需定義事件類型、錯誤、連線逾時與重連。串流<strong>不能取代後端日誌或持久化任務狀態</strong>；需要雙向互動時再評估 WebSocket。</p>
 <hr>
 <h2 id="8-部署與監控讓平台能在目標環境中運作">8. 部署與監控：讓平台能在目標環境中運作</h2>
 <p><img alt="部署與監控" loading="lazy" src="/blog/projects/edge-ai-platform-ppt169/images/08_deployment_monitoring.png"></p>
 <h3 id="81-docker-compose-容器化部署">8.1 Docker Compose 容器化部署</h3>
 <p>Docker Compose 管理前端、後端與持久化 volume，統一依賴、port、環境變數與啟動順序。<strong>容器健康不等於應用正常</strong>；readiness check 應驗證關鍵依賴，資料放 volume。</p>
 <h3 id="82-執行時注入環境設定">8.2 執行時注入環境設定</h3>
-<p>前端是靜態 bundle 且後端位址隨環境改變時，可用執行時 <code>env.js</code> 經 <code>window.ENV</code> 提供端點，避免每環境重建。設定須在應用程式讀取前載入並驗證，<strong>視為公開資訊，不得放入密鑰</strong>。</p>
+<p>前端是靜態 bundle 且後端位址隨環境改變時，可用執行時 <code>env.js</code> 經 <code>window.ENV</code> 提供端點。這樣能避免每個環境都重新建置。設定須在應用程式讀取前載入並驗證。這類設定<strong>視為公開資訊，不得放入密鑰</strong>。</p>
 <pre class="mermaid">flowchart LR
     A[&#34;Docker Image&#34;] --&gt; B[&#34;Container Entrypoint&#34;]
     B --&gt; C[&#34;執行時期環境變數&#34;]
@@ -474,8 +471,8 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 <pre class="mermaid">flowchart LR
     A[&#34;Stage 1: Edge Monolith&#34;] --&gt; B[&#34;Stage 2: Decoupled Pipeline&#34;]
     B --&gt; C[&#34;Stage 3: Cloud / Multi-Node Scale-Out&#34;]</pre><p><strong>Stage 1 — Edge monolith.</strong> 單機部署適合負載不大的 Flask、本地持久化與本地推論。</p>
-<p><strong>Stage 2 — Decoupled pipeline.</strong> 當接入與分析影響 API 回應時，加入持久化佇列與獨立 Worker；重試與背壓更容易設計。</p>
-<p><strong>Stage 3 — Cloud / multi-node scale-out.</strong> 當負載、可用性或併發需求提高時，考慮伺服器資料庫、共享任務協調、集中監控與水平擴充；延遲敏感的工作留在邊緣。</p>
+<p><strong>Stage 2 — Decoupled pipeline.</strong> 當接入與分析影響 API 回應時，加入持久化佇列與獨立 Worker。這樣重試與背壓更容易設計。</p>
+<p><strong>Stage 3 — Cloud / multi-node scale-out.</strong> 負載或併發需求提高時，可改用伺服器資料庫與集中監控。延遲敏感的工作仍留在邊緣。</p>
 <p>MQTT、持久化訊息佇列、Redis、PostgreSQL 與 load balancer 是未來選項，不是目前元件。</p>
 <pre class="mermaid">flowchart LR
     A[&#34;感測器 / 設備端裝置&#34;] --&gt; B[&#34;MQTT Broker&#34;]
@@ -537,10 +534,10 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 <hr>
 <h2 id="結語">結語</h2>
 <ol>
-<li><strong>模型需要完整的資料與部署流程。</strong> 實驗室表現只是起點，特徵設定、版本管理、推論介面、監控與錯誤處理才決定它能否進入設備。</li>
-<li><strong>Agent 的可靠性取決於工具與系統邊界。</strong> LLM 負責理解與規劃，權限、驗證與工具執行必須留在後端。</li>
-<li><strong>效能設計必須可觀測。</strong> 緩衝、批次、快取與排程都會引入新限制，只有持續量測才能判斷是否有效。</li>
-<li><strong>架構演進由瓶頸與需求驅動。</strong> SQLite、Flask 與 Docker Compose 可以是合理起點，但要在需求超出限制前規劃下一步。</li>
+<li>模型需要完整的資料與部署流程。實驗室表現只是起點，特徵設定、版本管理、監控與錯誤處理才決定它能否進入設備。</li>
+<li>Agent 的可靠性取決於工具與系統邊界。LLM 負責理解與規劃，權限、驗證與工具執行必須留在後端。</li>
+<li>效能設計必須可觀測。緩衝、批次、快取與排程都會引入新限制，只有持續量測才能判斷是否有效。</li>
+<li>架構演進由瓶頸與需求驅動。SQLite、Flask 與 Docker Compose 可以是合理起點，但要在需求超出限制前規劃下一步。</li>
 </ol>
 <p>把模型整合成可維護、可觀測、可驗證的工程系統，才是真正的價值。</p>
 <hr>
@@ -550,33 +547,35 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 ]]></content:encoded></item><item><title>智慧工廠邊緣 AI：從預測性維護到自主決策 Agent 的系統架構設計</title><link>https://jiejiefu.github.io/blog/projects/fab-predictive-maintenance-ppt169/</link><pubDate>Sun, 18 Oct 2026 00:00:00 +0000</pubDate><guid>https://jiejiefu.github.io/blog/projects/fab-predictive-maintenance-ppt169/</guid><description>從感測器串流、異常偵測、剩餘壽命預測，到邊緣部署與工業知識檢索，說明一套智慧工廠邊緣 AI 系統的分層架構與設計取捨。</description><content:encoded><![CDATA[<aside class="tldr" role="note" aria-label="TL;DR">
   <p class="tldr__label">TL;DR</p>
   <ul>
-<li>六層架構：感測 → 串流 → 訊號處理 → PHM → Edge Agent → MES／EAP 整合與安全控制。</li>
-<li>兩階段偵測（Isolation Forest → Autoencoder）加上 RUL 預測，把原始訊號轉成維護規劃；數字屬專案情境。</li>
-<li>模型依序經過影子部署、金絲雀分批發佈（5% → 20% → 100%），再做監控與回退。</li>
-<li>Edge Agent、工業 RAG 與 MLOps 把證據接到工作流程，但安全關鍵控制仍留在 LLM 之外。</li>
+<li>六層架構：感測、串流、訊號處理、PHM、Edge Agent、MES／EAP 整合與安全控制。</li>
+<li>兩階段偵測（Isolation Forest 先篩，Autoencoder 再判）搭配 RUL 預測，將原始訊號轉為維護排程。</li>
+<li>模型依序經過影子部署、金絲雀分批發佈（5% → 20% → 100%），再進行監控與回退。</li>
+<li>Edge Agent 與工業 RAG 將證據接到工作流程，安全關鍵控制仍留在 LLM 之外。</li>
 </ul>
-<p>在擴大自主決策之前，先讓每一層都可觀測、可驗證、可回退。</p>
+<p>在擴大自主決策之前，每一層都必須先做到可觀測、可驗證、可回退。</p>
 </aside>
 
 <h2 id="前言">前言</h2>
-<p>本文將 11 張面試簡報延伸為智慧工廠邊緣 AI 架構的技術參考，涵蓋即時處理、異常偵測、剩餘壽命（RUL）預測、邊緣部署、工業知識檢索與 AI Agent 的決策邊界。真正的難題不是把模型部署到工廠，而是讓它在延遲、運算、可靠性與成本限制下運作，並與既有控制、維護流程及工廠系統整合。</p>
+<p>把模型放進工廠不難，難的是讓它在延遲、算力、可靠性與成本限制下穩定運作。模型還必須接得上既有的控制系統、維護流程與廠內架構。</p>
+<p>本文以 11 張技術簡報為基礎，說明智慧工廠邊緣 AI 系統的分層設計。內容涵蓋即時串流、異常偵測與剩餘壽命（RUL）預測。後半段則討論邊緣部署、工業知識檢索與 AI Agent 的決策邊界。</p>
 <blockquote>
-<p><strong>智慧財產權與使用聲明：</strong> 本文用於技術交流、架構討論與個人能力展示，內容已去識別化，不含未公開的客戶資料、營業秘密或內部專案資訊。圖文使用與轉載請依作者公布之授權條件辦理。</p>
+<p><strong>智慧財產權與使用聲明：</strong> 本文用於技術交流與架構討論，內容已去識別化，不含未公開的客戶資料、營業秘密或內部專案資訊。圖文使用與轉載請依作者公布之授權條件辦理。</p>
 </blockquote>
 <hr>
 <h2 id="01-系統目標與設計前提">01. 系統目標與設計前提</h2>
 <p><img alt="封面：智慧工廠邊緣端預測性維護與自主決策 Agent 系統" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/01_cover.png"></p>
-<p>半導體產線設備種類多、感測頻率高、停機成本高，部分控制流程對延遲與可靠性要求嚴格。架構因此採邊緣運算與集中管理並行：低延遲工作留在廠內，集中式服務負責模型管理、跨設備分析與部署；防火牆與稽核管制也讓異地即時分析不切實際。</p>
+<p>半導體產線設備種類多、感測頻率高、停機成本高。部分控制流程對延遲與可靠性要求嚴格。防火牆與稽核管制也讓異地即時分析不切實際。架構因此採邊緣運算與集中管理並行。低延遲工作留在廠內，集中式服務負責模型管理與跨設備分析。</p>
+<p>設計受四個前提約束：</p>
 <ul>
-<li><strong>資料治理與資安：</strong> 依分級與權限處理感測資料、設備資訊與維修紀錄；敏感資料在廠內運算，跨系統傳輸須符合廠內規範。</li>
-<li><strong>邊緣資源：</strong> 依設備的 CPU、記憶體與加速器決定模型大小、推論頻率與緩衝策略。</li>
-<li><strong>偵測可用性：</strong> 除準確率外，也要評估誤報率、漏報率、告警量與現場負擔。</li>
-<li><strong>設備安全與故障隔離：</strong> AI 只提供異常判斷與維護建議；涉及安全的控制仍由經驗證的控制系統與安全機制負責。</li>
+<li>資料不出廠：感測資料、設備資訊與維修紀錄依分級與權限處理。敏感資料留在廠內運算，跨系統傳輸須符合廠內規範。</li>
+<li>邊緣資源有限：設備的 CPU、記憶體與加速器決定了模型大小、推論頻率與緩衝策略。</li>
+<li>偵測可用性：除準確率外，還要評估誤報率、漏報率、告警量與現場負擔。模型天天誤報，現場就會直接關掉告警。</li>
+<li>設備安全隔離：AI 只提供異常判斷與維護建議。涉及安全的控制仍由經驗證的控制系統與安全機制負責。</li>
 </ul>
 <hr>
 <h2 id="02-端到端技術架構">02. 端到端技術架構</h2>
 <p><img alt="端到端技術架構地圖" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/02_architecture.png"></p>
-<p>架構分為六層。前三層取得、串流並萃取特徵；第四層形成判斷；第五層把判斷轉成任務；第六層負責系統整合與安全控制。</p>
+<p>架構分為六層。前三層取得、串流並萃取特徵。第四層形成判斷，第五層把判斷轉成任務，第六層負責系統整合與安全控制。</p>
 <table>
 	<thead>
 			<tr>
@@ -618,32 +617,33 @@ $$<p>其中 \(d(x_i,y_j)\) 是局部距離。Warping window 可降低運算量�
 			</tr>
 	</tbody>
 </table>
-<p>邊緣端負責低延遲處理與推論，集中式平台負責模型管理、跨設備分析與部署。Kafka 負責訊息傳遞、降低資料流耦合；InfluxDB 保存與查詢時序資料；環形緩衝區則處理需要穩定記憶體用量的連續資料。這些元件不必串成單一路徑，組合取決於資料頻率、延遲需求與部署環境。即使模型可在數毫秒內回傳，端到端延遲仍須計入擷取、訊號處理、推論、通訊與控制器執行。</p>
+<p>PHM 是設備健康管理（Prognostics and Health Management）。MES 為製造執行系統，EAP 為設備自動化程式。SECS/GEM 則是半導體設備與廠端系統溝通的標準協定。</p>
+<p>邊緣端負責低延遲處理與推論，集中式平台負責模型管理、跨設備分析與部署。Kafka 負責訊息傳遞並降低資料流耦合，InfluxDB 保存時序資料。環形緩衝區則處理需要穩定記憶體用量的連續資料。這些元件不必串成單一路徑，組合取決於資料頻率與延遲需求。</p>
+<p>模型本身可在數毫秒內回傳。但端到端延遲仍須計入擷取、訊號處理、推論、通訊與控制器執行。</p>
 <hr>
 <h2 id="03-高吞吐資料串流與訊號處理">03. 高吞吐資料串流與訊號處理</h2>
 <p><img alt="高吞吐資料串流與訊號處理" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/03_streaming.png"></p>
 <p>高頻感測的第一個問題通常不是準確率，而是持續湧入的資料。</p>
 <h3 id="資料量估算與計算範圍">資料量估算與計算範圍</h3>
 <p>以 20 台設備、每台 3 個感測通道、每通道 2 kHz 連續取樣、每筆數值 4 bytes 估算。</p>
-<p>每秒：</p>
+<p>每秒資料量：</p>
 $$
 20 \times 3 \times 2{,}000 \times 4 = 480{,}000\ \text{bytes/s}
-$$<p>每日：</p>
+$$<p>每日資料量：</p>
 $$
 480{,}000 \times 86{,}400 = 41{,}472{,}000{,}000\ \text{bytes/day}
-$$<p>約 <strong>41.47 GB／日</strong>（十進位，1 GB = \(10^9\) bytes）。這只計入原始數值，未含時間戳、封包、索引、儲存格式與其他中繼資料；若將這些成本計入，規劃上可用 50 GB／日估算，實際取決於格式與保存策略。</p>
-<p>20 台只是示例，不是規模宣稱。<strong>設備納管規模</strong>（可連線台數）與<strong>高頻處理規模</strong>（實際以 2 kHz 串流原始波形的台數）是不同指標，後者取決於啟用高頻取樣的設備數、通道數、取樣頻率與保存策略；納管 500+ 台不代表全部都以該頻率傳輸。</p>
+$$<p>約 <strong>41.47 GB／日</strong>（十進位，1 GB = \(10^9\) bytes）。這只計入原始數值，未含時間戳、封包、索引與儲存格式成本。若計入這些開銷，規劃上可用 50 GB／日估算，實際取決於格式與保存策略。</p>
+<p>20 台只是示例，不是規模宣稱。<strong>設備納管規模</strong>（可連線台數）與<strong>高頻處理規模</strong>是不同指標。後者指實際以 2 kHz 串流原始波形的台數。它取決於高頻取樣設備數、通道數、取樣頻率與保存策略。納管 500+ 台不代表全部都以該頻率傳輸。</p>
 <h3 id="訊號處理流程">訊號處理流程</h3>
 <p>資料管線可拆成四個階段：</p>
 <ol>
-<li><strong>擷取：</strong> 取得振動、電流、壓力訊號，處理時間戳、缺值與資料品質。</li>
-<li><strong>視窗化：</strong> 將連續訊號切成固定長度視窗，長度與重疊依設備與分析任務決定。</li>
-<li><strong>特徵萃取：</strong> 以 FFT、小波轉換與統計方法計算 RMS、頻譜熵與頻帶能量。</li>
-<li><strong>輸出：</strong> 產生固定格式的特徵向量，供異常偵測與健康度模型使用。</li>
+<li>擷取：取得振動、電流、壓力訊號，處理時間戳、缺值與資料品質。</li>
+<li>視窗化：將連續訊號切成固定長度視窗，長度與重疊依分析任務決定。</li>
+<li>特徵萃取：以 FFT、小波轉換與統計方法計算 RMS、頻譜熵與頻帶能量。</li>
+<li>輸出：產生固定格式的特徵向量，供異常偵測與健康度模型使用。</li>
 </ol>
-<p>模型可改用 64 維特徵向量取代完整波形，降低下游運算，但是否適合仍取決於異常型態與模型需求；萃取時遺失的資訊無法還原。</p>
+<p>模型可改用 64 維特徵向量取代完整波形，降低下游運算。但是否適合仍取決於異常型態與模型需求。萃取時遺失的資訊無法還原。</p>
 <h3 id="邊緣端最佳化">邊緣端最佳化</h3>
-<p>可從幾個方向著手：</p>
 <ul>
 <li>以批次或視窗處理，並用預先配置的環形緩衝區減少記憶體配置與複製。</li>
 <li>將高頻訊號處理與較低頻率的狀態分析分開執行。</li>
@@ -653,106 +653,103 @@ $$<p>約 <strong>41.47 GB／日</strong>（十進位，1 GB = \(10^9\) bytes）�
 <hr>
 <h2 id="04-雙層異常偵測">04. 雙層異常偵測</h2>
 <p><img alt="雙層異常偵測" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/04_anomaly_detection.png"></p>
-<p>設備故障資料嚴重不平衡：正常資料容易取得，真實故障稀少，監督式學習因此缺乏足夠的故障標籤。</p>
-<p>誤報是另一實務問題。最常見來源是換料或暖機，振動頻譜短暫偏離正常，模型卻連續告警——久了現場就開始忽略系統。</p>
-<p>因此，架構把低成本的初步篩選與較深入的判斷分開。</p>
+<p>設備故障資料嚴重不平衡。正常資料容易取得，真實故障稀少，監督式學習缺乏足夠的故障標籤。</p>
+<p>誤報是另一個實務問題。最常見來源是換料或暖機，振動頻譜短暫偏離正常，模型卻連續告警。久了現場就會開始忽略系統。</p>
+<p>架構因此把低成本的初步篩選與較深入的判斷分開。</p>
 <h3 id="第一層快速篩選">第一層：快速篩選</h3>
-<p>Isolation Forest 辨識偏離既有分布的樣本。它足夠輕量，適合資源受限的邊緣環境；任務是篩出值得進一步分析的資料，避免把所有異常分數都當成故障結論。</p>
+<p>Isolation Forest 辨識偏離既有分布的樣本。它足夠輕量，適合資源受限的邊緣環境。任務是篩出值得進一步分析的資料，避免把所有異常分數都當成故障結論。</p>
 <h3 id="第二層深入判斷">第二層：深入判斷</h3>
-<p>Autoencoder 以重建誤差比對學習到的正常模式。門檻可依設備類型、運作狀態與感測通道設定，避免把正常製程切換或負載變化視為故障。</p>
+<p>Autoencoder 以重建誤差比對學習到的正常模式。門檻可依設備類型、運作狀態與感測通道設定。這樣能避免把正常製程切換或負載變化視為故障。</p>
 <h3 id="告警整併與抑制">告警整併與抑制</h3>
-<p>告警管理不能只看模型輸出：須考慮重複告警、持續時間與嚴重度、設備運作與維修狀態，以及是否已確認或建立工單。同設備、同異常類型設五分鐘重複抑制是合理起點，但嚴重度升級與安全事件須保留例外，不能為了減少通知而遮蔽新風險。</p>
+<p>告警管理不能只看模型輸出。系統須考慮重複告警、持續時間、嚴重度、設備運作狀態，以及是否已建立工單。同設備、同異常類型設五分鐘重複抑制是合理起點。但嚴重度升級與安全事件須保留例外，不能為了減少通知而遮蔽新風險。</p>
 <hr>
 <h2 id="05-設備健康管理與剩餘壽命預測">05. 設備健康管理與剩餘壽命預測</h2>
 <p><img alt="PHM 與剩餘壽命預測" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/05_rul_prediction.png"></p>
 <p>異常偵測回答「是否偏離正常」，預測性維護則回答「健康度如何變化、何時需要維護」。</p>
-<p>設備健康管理（PHM）整合感測特徵、設備歷史、故障模式與維護紀錄；資料足夠時，RUL 模型可估計距離特定失效條件還有多久。</p>
+<p>PHM 整合感測特徵、設備歷史、故障模式與維護紀錄。資料足夠時，RUL 模型可估計距離特定失效條件還有多久。</p>
 <h3 id="rul-模型設計">RUL 模型設計</h3>
 <ul>
-<li><strong>統計與存活分析：</strong> 例如 Weibull 存活分布，在合適假設下描述失效時間。</li>
-<li><strong>時序模型：</strong> LSTM 或 Transformer，追蹤健康指標隨時間的變化。</li>
-<li><strong>領域特徵：</strong> 結合頻帶能量、頻譜熵、振動幅度與負載，強化失效模式辨識。</li>
+<li>統計與存活分析：例如 Weibull 存活分布，在合適假設下描述失效時間。</li>
+<li>時序模型：LSTM 或 Transformer，追蹤健康指標隨時間的變化。</li>
+<li>領域特徵：結合頻帶能量、頻譜熵、振動幅度與負載，強化失效模式辨識。</li>
 </ul>
-<p>三種方法的適用條件不同。Weibull 本身不能保證單一設備的 RUL 準確；個別設備仍須結合觀測與驗證。</p>
+<p>三種方法的適用條件不同。Weibull 本身不能保證單一設備的 RUL 準確。個別設備仍須結合觀測與驗證。</p>
 <h3 id="從預測結果到維護安排">從預測結果到維護安排</h3>
 <p>RUL 的價值不只是產生一個時間數字，而是讓維護團隊提前安排人力、備品與停機時段。</p>
 <ul>
-<li><strong>一般監控：</strong> RUL &gt; 30 天，依既定頻率追蹤設備狀態。</li>
-<li><strong>提前準備：</strong> 7–30 天，確認備品與維護資源。</li>
-<li><strong>優先評估：</strong> &lt; 7 天，安排工程師檢查並評估維修時程。</li>
+<li>一般監控：RUL &gt; 30 天，依既定頻率追蹤設備狀態。</li>
+<li>提前準備：7–30 天，確認備品與維護資源。</li>
+<li>優先評估：&lt; 7 天，安排工程師檢查並評估維修時程。</li>
 </ul>
-<p>這些區間只是示例，實際門檻取決於故障後果、備品交期、預測不確定性與產線排程。涉及安全風險時，不能只靠 RUL 決定是否繼續運作。RUL 是統計估計，不是保證；維護區間必須保留人工複核，不能直接變成停機指令。</p>
+<p>這些區間只是示例，實際門檻取決於故障後果、備品交期、預測不確定性與產線排程。涉及安全風險時，不能只靠 RUL 決定是否繼續運作。RUL 是統計估計，不是保證。維護區間必須保留人工複核，不能直接變成停機指令。</p>
 <hr>
 <h2 id="06-邊緣部署與模型生命週期管理">06. 邊緣部署與模型生命週期管理</h2>
 <p><img alt="邊緣部署與低代碼平台" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/06_edge_deployment.png"></p>
-<p>訓練完成後，下一個問題是穩定部署到不同設備與產線，並在更新失敗時回到原版本。部署不只是打包容器：作業系統、硬體架構、驅動、推論引擎版本與設備通訊方式，都會影響模型能否執行。因此，流程可拆成四個階段。</p>
-<h3 id="1-標準化封裝">1. 標準化封裝</h3>
-<p>將模型、推論程式、依賴套件與設定檔打包成可追蹤的版本，並依硬體平台建立相容性測試。</p>
-<h3 id="2-影子部署">2. 影子部署</h3>
-<p>新模型與現行模型或規則並行，不影響正式控制；比較輸出、延遲、資源使用與代表性故障案例。影子期間應涵蓋具代表性的設備狀態；兩週是參考週期，不適用於故障稀少的設備。</p>
-<h3 id="3-金絲雀分批發佈">3. 金絲雀分批發佈</h3>
-<p>先在少量設備部署，再推進到 5%、20%，最後 100%，每個階段都要有明確驗收門檻。</p>
-<h3 id="4-監控與回退">4. 監控與回退</h3>
-<p>追蹤推論失敗率、延遲、資源使用與輸出分布。超過門檻就停止擴大部署，並依事先定義的流程回退至已驗證版本。</p>
+<p>訓練完成後，模型要穩定部署到不同設備與產線，並在更新失敗時回到原版本。部署不只是打包容器。作業系統、硬體架構、驅動、推論引擎版本與設備通訊方式，都會影響模型能否執行。流程可拆成四個階段：</p>
+<ol>
+<li>標準化封裝：將模型、推論程式、依賴套件與設定檔打包成可追蹤的版本。同時依硬體平台建立相容性測試。</li>
+<li>影子部署：新模型與現行模型並行，不影響正式控制。藉此比較輸出、延遲與代表性故障案例。兩週是常見參考週期，但不適用於故障稀少的設備。</li>
+<li>金絲雀分批發佈：先在少量設備部署，再推進到 5%、20%，最後 100%。每個階段都要有明確驗收門檻。</li>
+<li>監控與回退：追蹤推論失敗率、延遲、資源使用與輸出分布。超過門檻就停止擴大部署，並回退至已驗證版本。</li>
+</ol>
 <hr>
 <h2 id="07-edge-agent任務協調與決策邊界">07. Edge Agent：任務協調與決策邊界</h2>
 <p><img alt="邊緣端智慧代理 (Edge Agent)" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/07_edge_agent.png"></p>
-<p>Edge Agent 把感測資料、模型推論、設備狀態與維護流程整合成可追蹤的工作流程。它不必每次決策都呼叫 LLM：延遲要求明確、輸入輸出固定的任務，用傳統邏輯或輕量模型更容易測試；Agent 適合跨工具協調與多步驟執行。</p>
+<p>Edge Agent 把感測資料、模型推論、設備狀態與維護流程整合成可追蹤的工作流程。它不必每次決策都呼叫 LLM。延遲要求明確、輸入輸出固定的任務，用傳統邏輯或輕量模型更容易測試。Agent 適合跨工具協調與多步驟執行。</p>
 <h3 id="邊緣端的任務分工">邊緣端的任務分工</h3>
 <ul>
-<li><strong>即時訊號處理：</strong> 在邊緣完成擷取、特徵計算與必要的低延遲推論。</li>
-<li><strong>狀態判斷與任務協調：</strong> 整合異常分數、RUL、設備狀態與維護紀錄，決定是否檢查或建立工單。</li>
-<li><strong>設備控制與安全：</strong> 由具明確控制邏輯與安全驗證的系統執行；自由生成文字或未驗證的模型輸出，絕不能直接成為高風險控制指令。</li>
+<li>即時訊號處理：在邊緣完成擷取、特徵計算與低延遲推論。</li>
+<li>狀態判斷與任務協調：整合異常分數、RUL、設備狀態與維護紀錄。藉此決定是否檢查或建立工單。</li>
+<li>設備控制與安全：由具明確控制邏輯與安全驗證的系統執行。自由生成文字或未驗證的模型輸出，絕不能直接成為高風險控制指令。</li>
 </ul>
-<p>LangGraph 等工作流程框架可管理狀態、工具呼叫、重試與分支；Model Router 依任務複雜度、延遲與運算資源選擇模型或規則引擎。但框架不保證即時性或安全性。</p>
+<p>LangGraph 等工作流程框架可管理狀態、工具呼叫、重試與分支。Model Router 則依任務複雜度、延遲與算力選擇模型或規則引擎。但框架本身不保證即時性或安全性。</p>
 <h3 id="斷線時的處理策略">斷線時的處理策略</h3>
-<p>網路斷了，Agent 該繼續做，還是該停？這是邊緣系統一定會遇到的情境。</p>
-<p>必要的監控與本地狀態判斷仍依既定規則運作；若系統無法確認自身狀態，就進入預先定義的降級模式。各設備在降級時的行為，須由設備風險分析決定，不能交由通用 Agent 推斷。部分設備可能需要降載，有些則應停止特定動作或交由既有控制器接管。</p>
+<p>網路斷了，Agent 該繼續做還是該停？這是邊緣系統一定會遇到的情境。</p>
+<p>必要的監控與本地狀態判斷仍依既定規則運作。若系統無法確認自身狀態，就進入預先定義的降級模式。各設備在降級時的行為，須由風險分析決定，不能交由通用 Agent 推斷。部分設備可能需要降載，有些則應停止特定動作或交由既有控制器接管。</p>
 <p>這裡需要區分三個概念：</p>
 <ol>
-<li><strong>離線可用性：</strong> 網路中斷時，本地監控或推論能否繼續。</li>
-<li><strong>任務成功率：</strong> Agent 能否完成工具呼叫、狀態更新與工單建立。</li>
-<li><strong>設備安全性：</strong> 通訊中斷或任務失敗時，既有控制器是否仍保護設備。</li>
+<li>離線可用性：網路中斷時，本地監控或推論能否繼續。</li>
+<li>任務成功率：Agent 能否完成工具呼叫、狀態更新與工單建立。</li>
+<li>設備安全性：通訊中斷或任務失敗時，既有控制器是否仍保護設備。</li>
 </ol>
 <p>三者評估方式不同，Agent 任務成功率不能代替設備安全驗證。OHT（Overhead Hoist Transport，空中搬運車）與其他高風險設備，仍須靠獨立安全機制與驗證程序。</p>
 <hr>
 <h2 id="08-工業-rag讓設備知識可以被檢索與追溯">08. 工業 RAG：讓設備知識可以被檢索與追溯</h2>
 <p><img alt="產業知識檢索增強生成 (Industrial RAG)" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/08_industrial_rag.png"></p>
-<p>工廠知識不只在設備手冊，也散落在維修日誌、異常報告、工程筆記與歷史工單。格式與品質不一，直接丟進向量資料庫，可能生成流暢但不正確、也不適用於當前設備狀態的答案。工業 RAG（Retrieval-Augmented Generation）的重點因此是可追溯：把問題、檢索證據與原始文件連起來。</p>
+<p>工廠知識不只在設備手冊，也散落在維修日誌、異常報告、工程筆記與歷史工單。這些文件格式與品質不一，直接丟進向量資料庫，可能生成流暢但不正確的答案。工業 RAG（Retrieval-Augmented Generation）的重點因此是可追溯：把問題、檢索證據與原始文件連起來。</p>
 <h3 id="知識處理流程">知識處理流程</h3>
 <ol>
-<li><strong>文件整理與權限：</strong> 轉換格式、去除重複、辨識版本、處理敏感資料，並保留來源與權限。</li>
-<li><strong>語意切分與索引：</strong> 依文件結構與內容切塊，再產生向量表示。</li>
-<li><strong>混合檢索：</strong> 結合 BM25、向量檢索與 Metadata 過濾，應對專有名詞、設備編號與相似文件造成的檢索問題。</li>
-<li><strong>重排序：</strong> 重新評估候選文件與問題的關聯性。</li>
-<li><strong>答案生成與引用：</strong> 依檢索證據作答，並提供文件、版本與頁碼供核對。</li>
+<li>文件整理與權限：轉換格式、去除重複、辨識版本、處理敏感資料，並保留來源與權限。</li>
+<li>語意切分與索引：依文件結構與內容切塊，再產生向量表示。</li>
+<li>混合檢索：結合 BM25、向量檢索與 Metadata 過濾，應對專有名詞與設備編號的檢索問題。</li>
+<li>重排序：重新評估候選文件與問題的關聯性。</li>
+<li>答案生成與引用：依檢索證據作答，並提供文件、版本與頁碼供核對。</li>
 </ol>
 <h3 id="企業環境中的限制">企業環境中的限制</h3>
-<p>在工廠部署 RAG 還須落實文件層級權限控管、防止未授權資料存取，並處理互相矛盾或過期的文件。</p>
-<p>維修建議應區分文件記載與模型推論；證據不足時，系統應直說，而不是補出一套看似完整的程序。文件索引與查詢紀錄也需依敏感度設定保存期限、稽核方式與存取權限。檢索到的文件與工具輸出都應視為不可信輸入；提示注入或遭汙染的文件，不得擴大權限或觸發控制動作。</p>
+<p>在工廠部署 RAG 須落實文件層級權限控管，防止未授權存取。同時也要處理互相矛盾或過期的文件。</p>
+<p>維修建議應區分文件記載與模型推論。證據不足時，系統應直說，而不是補出一套看似完整的程序。文件索引與查詢紀錄也需依敏感度設定保存期限與存取權限。檢索到的文件與工具輸出都應視為不可信輸入。提示注入或遭汙染的文件，不得擴大權限或觸發控制動作。</p>
 <hr>
 <h2 id="09-mlops模型上線後的持續監控">09. MLOps：模型上線後的持續監控</h2>
 <p><img alt="MLOps 與持續學習" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/09_mlops.png"></p>
-<p>模型在測試集表現良好，然後呢？</p>
-<p>零件老化、維護作業、負載或製程變化，都會讓資料分布偏離訓練。模型上線後因此需要持續監控，以及從偵測、評估到更新的流程。</p>
+<p>模型在測試集表現良好，上線後才是考驗的開始。零件老化、維護作業、負載或製程變化，都會讓資料分布偏離訓練。模型上線後需要持續監控，以及從偵測、評估到更新的完整流程。</p>
 <h3 id="漂移監控">漂移監控</h3>
-<p>可用 PSI（Population Stability Index）、KS 檢定或其他分布差異指標對照基準。PSI 超過 0.25 是常見警示門檻，但超標不代表模型失效；門檻應依資料分布、特徵行為與驗證結果設定。也要監控資料缺漏、感測器異常、推論延遲與輸出分布，避免把感測器故障誤判為漂移。七日滾動基準不應吸收發展中的異常；應依運作模式建立動態基準，加上異常檢查與明確的更新條件。</p>
+<p>可用 PSI（Population Stability Index）、KS 檢定或其他分布差異指標對照基準。PSI 超過 0.25 是常見警示門檻，但超標不代表模型失效。門檻應依資料分布、特徵行為與驗證結果設定。</p>
+<p>監控範圍也包含資料缺漏、感測器異常、推論延遲與輸出分布。這樣能避免把感測器故障誤判為漂移。七日滾動基準不應吸收發展中的異常。應依運作模式建立動態基準，加上異常檢查與明確的更新條件。</p>
 <h3 id="模型更新流程">模型更新流程</h3>
-<p>較完整的流程包含：</p>
 <ul>
 <li>定期評估資料品質與模型表現。</li>
 <li>針對確認的問題建立候選模型，並在歷史與模擬資料上驗證。</li>
 <li>以影子模式比較新舊版本，審核後分批發佈。</li>
 <li>保留版本、資料來源、參數與驗證紀錄，以利追蹤與回退。</li>
 </ul>
-<p>自動化不是一偵測到漂移就立刻換模型，而是縮短偵測、評估與部署時間，同時讓過程可控、可稽核。</p>
+<p>自動化不是一偵測到漂移就立刻換模型。重點是縮短偵測、評估與部署時間，同時讓過程可控、可稽核。</p>
 <hr>
 <h2 id="10-系統整合與後續發展方向">10. 系統整合與後續發展方向</h2>
 <p><img alt="策略影響與成長藍圖 (2026–2027)" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/10_star_impact.png"></p>
-<p>前面各節解決不同層次的問題：串流確保資料能穩定取得與分析，異常偵測與 RUL 提供狀態判斷，Agent 協調任務，RAG 補上可追溯的文件知識，MLOps 管理模型生命週期。</p>
+<p>前面各節解決不同層次的問題。串流確保資料穩定，異常偵測與 RUL 提供狀態判斷。Agent 協調任務，RAG 補上可追溯的文件知識，MLOps 管理模型生命週期。</p>
 <p>這些元件必須透過清楚的資料介面、權限與錯誤處理整合。把服務接起來，並不會自動形成自主決策系統。</p>
 <h3 id="10建立可觀測可預測可維運的基礎">1.0：建立可觀測、可預測、可維運的基礎</h3>
-<p>第一階段讓每個元件都有明確輸入輸出、可量測的監控指標與故障處理，並在限定設備與產線驗證。</p>
+<p>第一階段讓每個元件都有明確輸入輸出與監控指標，並在限定設備與產線驗證。</p>
 <table>
 	<thead>
 			<tr>
@@ -797,23 +794,23 @@ $$<p>約 <strong>41.47 GB／日</strong>（十進位，1 GB = \(10^9\) bytes）�
 <h3 id="20從單點分析走向跨設備協作">2.0：從單點分析走向跨設備協作</h3>
 <p>當單一設備的資料處理、模型品質與部署穩定後，才適合探索跨設備與跨產線協作。</p>
 <ul>
-<li>將處理擴展到更多設備，結合多感測器辨識複合異常，同時評估更高取樣率的頻寬與運算需求。</li>
+<li>將處理擴展到更多設備，結合多感測器辨識複合異常。同時評估更高取樣率的頻寬需求。</li>
 <li>讓 RUL 與備品管理、維護排程及工單系統整合。</li>
 <li>建立設備知識圖譜，支援跨文件、跨設備的關聯查詢。</li>
 <li>讓不同 Edge Agent 在授權範圍內交換狀態與任務結果。</li>
 </ul>
-<p>長期可探索 <strong>Edge Agent Swarm</strong>，讓多個代理跨設備或任務協作；但這會帶來狀態一致性、任務衝突、通訊失敗、權限與錯誤擴散，必須先定義責任、可執行動作與失敗處理。</p>
+<p>長期可探索 <strong>Edge Agent Swarm</strong>，讓多個代理跨設備協作。但這會帶來狀態一致性、任務衝突、權限與錯誤擴散等問題。上線前必須先定義責任、可執行動作與失敗處理。</p>
 <hr>
 <h2 id="11-結語">11. 結語</h2>
 <p><img alt="感謝聆聽" loading="lazy" src="/blog/projects/fab-predictive-maintenance-ppt169/images/11_thanks.png"></p>
-<p>智慧工廠邊緣 AI 不是把感測器、模型與 Agent 框架湊在一起就能完成。真正的工作是系統工程：可靠的資料、能在受限資源下執行的模型、值得信任的異常結果、部署失敗時的安全回復，以及不破壞既有安全機制的 AI 建議。</p>
-<p>預測性維護與自主決策 Agent 不是兩件事：前者提供狀態與風險資訊，後者把它轉成可追蹤的工作流程。資料治理、模型監控與安全控制讓系統長期可靠。重點不是第一天就完全自主，而是先讓每個環節可觀測、可驗證、可回退，再擴大 AI 參與的決策範圍。這也是讓 AI 真正走進工廠現場的前提。</p>
+<p>智慧工廠邊緣 AI 不是把感測器、模型與 Agent 框架湊在一起就能完成。真正的工作是系統工程。系統需要可靠的資料、能在受限資源下執行的模型，以及值得信任的異常結果。部署失敗時要有安全回復，AI 建議也不能破壞既有安全機制。</p>
+<p>預測性維護與自主決策 Agent 不是兩件事。前者提供狀態與風險資訊，後者把它轉成可追蹤的工作流程。資料治理、模型監控與安全控制讓系統長期可靠。重點不是第一天就完全自主。先讓每個環節可觀測、可驗證、可回退，再擴大 AI 參與的決策範圍。</p>
 <hr>
 <h2 id="附錄效能數字的最低檢查">附錄：效能數字的最低檢查</h2>
 <p>本文刻意不列專案績效數字，只保留可重算的估算與設計門檻。若引用同類數字，以下四點是最低限度的檢查。</p>
-<p><strong>一、來源與範圍。</strong> 確認原始測試紀錄是否可追溯、數字是否經獨立驗證；公司、客戶、設備與系統資訊是否已去識別化或概括化。</p>
-<p><strong>二、量測基準比數字重要。</strong> 同一指標在不同定義下可能差一個數量級：延遲與冷啟動看起訖點，誤報率看分母，可用率看統計期間與判定條件，文件量與映像大小看計算範圍。平均值也應搭配分布與尾端值。</p>
-<p><strong>三、不可單一歸因。</strong> 停機、維護成本、異常停機率與節省工時，同時受流程、備品策略、設備更新與人員分工影響；若無法拆出模型貢獻，不宜全歸功於 AI。</p>
-<p><strong>四、不是產業基準。</strong> 數字成立於特定設備、負載與部署條件；換一條產線或故障型態，結果可能完全不同。</p>
+<p>一、來源與範圍。確認原始測試紀錄是否可追溯、數字是否經獨立驗證。公司、客戶與設備資訊也應已去識別化。</p>
+<p>二、量測基準比數字重要。同一指標在不同定義下可能差一個數量級。延遲看起訖點，誤報率看分母，可用率看統計期間，文件量看計算範圍。平均值也應搭配分布與尾端值。</p>
+<p>三、不可單一歸因。停機、維護成本與節省工時，同時受流程、備品策略、設備更新與人員分工影響。若無法拆出模型貢獻，不宜全歸功於 AI。</p>
+<p>四、不是產業基準。數字成立於特定設備、負載與部署條件。換一條產線或故障型態，結果可能完全不同。</p>
 <p>本文不構成任何設備操作、安全控制或維護決策的依據。</p>
 ]]></content:encoded></item></channel></rss>

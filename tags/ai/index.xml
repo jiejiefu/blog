@@ -1,16 +1,12 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>AI on Jay Fu 的科技部落格</title><link>https://jiejiefu.github.io/blog/tags/ai/</link><description>Recent content in AI on Jay Fu 的科技部落格</description><generator>Hugo -- 0.170.0</generator><language>zh-tw</language><lastBuildDate>Tue, 27 Oct 2026 00:00:00 +0000</lastBuildDate><atom:link href="https://jiejiefu.github.io/blog/tags/ai/index.xml" rel="self" type="application/rss+xml"/><item><title>DeepSeek-V4.1-Flash：把 global KV 壓到 890 bytes/token，骨幹反而大了近一倍</title><link>https://jiejiefu.github.io/blog/posts/deepseek-v4-1-flash/</link><pubDate>Tue, 27 Oct 2026 00:00:00 +0000</pubDate><guid>https://jiejiefu.github.io/blog/posts/deepseek-v4-1-flash/</guid><description>DeepSeek-V4.1-Flash 用 CED 把 decoder 的 global KV 從 encoder 長出來、用 CSA2 跨層共享 KV 與 index、再把 global KV 壓到 FP4，做到 890 bytes/token。本文拆解 40 層配置、FP4 位元帳、SWA Bounded Replay 的近似代價，以及 1017 更新後與 Anthropic Opus-5 的 4 勝 4 負。</description><content:encoded><![CDATA[<aside class="tldr" role="note" aria-label="TL;DR">
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>AI on Jay Fu 的科技部落格</title><link>https://jiejiefu.github.io/blog/tags/ai/</link><description>Recent content in AI on Jay Fu 的科技部落格</description><generator>Hugo -- 0.171.0</generator><language>zh-tw</language><lastBuildDate>Tue, 27 Oct 2026 00:00:00 +0000</lastBuildDate><atom:link href="https://jiejiefu.github.io/blog/tags/ai/index.xml" rel="self" type="application/rss+xml"/><item><title>DeepSeek-V4.1-Flash：把 global KV 壓到 890 bytes/token，骨幹反而大了近一倍</title><link>https://jiejiefu.github.io/blog/posts/deepseek-v4-1-flash/</link><pubDate>Tue, 27 Oct 2026 00:00:00 +0000</pubDate><guid>https://jiejiefu.github.io/blog/posts/deepseek-v4-1-flash/</guid><description>DeepSeek-V4.1-Flash 用 CED 把 decoder 的 global KV 從 encoder 長出來、用 CSA2 跨層共享 KV 與 index、再把 global KV 壓到 FP4，做到 890 bytes/token。本文拆解 40 層配置、FP4 位元帳、SWA Bounded Replay 的近似代價，以及 1017 更新後與 Anthropic Opus-5 的 4 勝 4 負。</description><content:encoded><![CDATA[<aside class="tldr" role="note" aria-label="TL;DR">
   <p class="tldr__label">TL;DR</p>
-  <p>V4.1-Flash 把 global KV 壓到 <strong>890 bytes</strong>。
-這是每個 token 的用量。
+  <p>V4.1-Flash 把 global KV 壓到每個 token <strong>890 bytes</strong>。
 大約是 V4-Flash 的 1/4，V1 的 1/437。
 同期 backbone 從 284B 長到 552B，接近一倍。
 這個反差比 benchmark 更說明問題。</p>
 <p>壓縮分三層。
-CED 讓 decoder 的 global KV 從 encoder 投影。
-來源是最後一層。
-prefill 的 global 分支只跑一半的層。
-CSA2 讓相鄰層共用 main KV、indexer K 與 Top-K。
-但它們不共用 query。
+CED 讓 decoder 的 global KV 從 encoder 最後一層投影，prefill 的 global 分支只跑一半的層。
+CSA2 讓相鄰層共用 main KV、indexer K 與 Top-K，但不共用 query。
 FP4 再把 KV 從 FP8 砍一半。
 部署時用 SWA Bounded Replay 把短期窗口移出 SSD。
 persistent KV 降到 1/8。</p>
@@ -28,8 +24,7 @@ sparse selection 可能選錯。
 兩句話擺在一起，重點就換了。
 長 context 的競爭不再問「模型能吃多長」。
 現在問同一份 1M context 要佔多少記憶體。
-還要問它重算幾次。
-以及每次 cache miss 付多少錢。</p>
+還要問它重算幾次、每次 cache miss 付多少錢。</p>
 <p>但它在壓 KV 的同時，把 backbone 從 284B 拉到 552B。
 骨幹變大、cache 變小，怎麼同時成立？</p>
 <h2 id="1-先把規格講清楚748b763b與那張-1m-的帳單">1. 先把規格講清楚：748B、763B，與那張 1M 的帳單</h2>
@@ -41,8 +36,7 @@ sparse selection 可能選錯。
 <li>prefill 每 token 啟用 8B，decode 每 token 啟用 16B</li>
 <li>context 上限 1M，最大輸出 384K</li>
 </ul>
-<p>10 月 17 日換成 <code>DeepSeek-V4.1-Flash-1017</code>。
-數字不一樣。
+<p>10 月 17 日換成 <code>DeepSeek-V4.1-Flash-1017</code>，數字就變了。
 Hugging Face 上的 safetensors 張量加總約 <strong>763B</strong>。
 精確數字是 763,205,315,794。</p>
 <p>15B 的差額，官方沒有給明細。
@@ -94,13 +88,10 @@ global 分支只跑 20 層。</p>
 把 1M context 的 KV 放進 HBM（GPU 的高頻寬記憶體），是另一個問題。</p>
 <h2 id="2-為什麼此刻要壓-kvagent-把工作負載變成-input-heavy">2. 為什麼此刻要壓 KV：agent 把工作負載變成 input-heavy</h2>
 <p>Agent 改變了 inference 的形狀。</p>
-<p>一般聊天是短輸入、長輸出。
-agent 是長輸入、多次工具呼叫。
+<p>一般聊天是短輸入、長輸出；agent 則是長輸入配多次工具呼叫。
 每次工具呼叫都可能 cache miss。
-一輪任務裡，模型反覆讀工具輸出。
-重送 context，再生成下一步。
-輸入可以遠長於輸出。
-prefill 不是跑一次，是跑很多次。</p>
+一輪任務裡，模型反覆讀工具輸出、重送 context 再生成下一步。
+輸入往往遠長於輸出，prefill 得跑很多次。</p>
 <p>論文的原話是：</p>
 <blockquote>
 <p>prefill remains computationally expensive, and large KV caches continue to strain HBM and SSD capacity and data-transfer bandwidth.</p>
@@ -331,9 +322,7 @@ decoder 用共享換精細度。
 這解釋了 890 bytes/token 的來源。
 它也解釋 attention 為何還能選到 Top-512。</p>
 <h3 id="與-v4-的差別拿掉-hca">與 V4 的差別：拿掉 HCA</h3>
-<p>V4 用的是 CSA + HCA 的 hybrid。
-CSA 負責壓縮的 sparse attention。
-HCA 負責重度壓縮的 global 通道。
+<p>V4 用的是 CSA + HCA 混搭：CSA 負責壓縮的 sparse attention，HCA 負責重度壓縮的 global 通道。
 V4.1-Flash 改成 pure CSA2，拿掉 HCA。</p>
 <p>簡化不一定會變好。
 SWA 的 local processing 留著。
@@ -431,9 +420,7 @@ SWA Bounded Replay 是部署策略的壓縮。</p>
 <li>Persistent KV：存在 SSD 或 host memory，用來做 prefix reuse。它包含 global KV，也可能包含 SWA KV。</li>
 </ul>
 <p>V4 的 persistent KV 同時存 global KV 與 SWA KV。
-SWA KV 只存兩個時間點。
-prompt 結束，與 output 結束。
-多輪對話時從那裡恢復。
+SWA KV 只存 prompt 結束與 output 結束兩個時間點，多輪對話時從那裡恢復。
 實際部署中，SWA KV 幾乎占 persistent KV 一半。</p>
 <p>問題是 SWA KV 的重用窗口只有幾分鐘。
 session 結束或下一輪開始，它就死了。
@@ -503,10 +490,8 @@ traffic 降到理想的 \((2n+2)d\)。
 196B 的 Engram 不在 GPU 上。
 完整的 checkpoint 因此塞不進一張卡。</p>
 <h3 id="dspark">DSpark</h3>
-<p>DSpark 是 speculative decoding 模組。
-它先猜幾個 token，再讓主模型驗證。
-模組有 3 個 Transformer block。
-sliding window 是 128。
+<p>DSpark 是 speculative decoding 模組，先猜幾個 token 再讓主模型驗證。
+模組有 3 個 Transformer block，sliding window 為 128。
 一次 forward 平行算 5 個 draft positions。
 Markov head 建模 draft token 依賴。
 confidence head 預測 acceptance probability。
@@ -1028,9 +1013,7 @@ V4.1-Flash 反過來。
 表達力會塌。
 CSA2 把共享停在 cache 與 index。
 查詢與 SWA KV 仍歸各層。
-平衡點很細。
-共享夠多，才有儲存效益。
-共享夠少，才不犧牲深度。</p>
+這個平衡點很細：共享夠多才有儲存效益，共享夠少才不犧牲深度。</p>
 <h3 id="用可接受的近似換-storage">用可接受的近似換 storage</h3>
 <p>SWA Bounded Replay 靠幾個現實條件成立。</p>
 <ul>
@@ -1066,9 +1049,9 @@ persistent KV 壓到 1/8。
 </ul>
 ]]></content:encoded></item><item><title>Jev 深度解析：不聊天、只做決定的 System One 模型，如何把 AI 變成程式裡的一個 if</title><link>https://jiejiefu.github.io/blog/posts/jev-system-one-decision-model/</link><pubDate>Sun, 25 Oct 2026 00:00:00 +0000</pubDate><guid>https://jiejiefu.github.io/blog/posts/jev-system-one-decision-model/</guid><description>Jev 不生成文字，只吃 state 與 typed questions，回傳可直接餵給程式的答案與 confidence。本文拆解 Choice、Score、Noul、平行批次、70–500ms 的真實邊界，以及把它放進 agent guardrail 時會踩的坑。</description><content:encoded><![CDATA[<aside class="tldr" role="note" aria-label="TL;DR">
   <p class="tldr__label">TL;DR</p>
-  <p><strong>Jev 是 TypeSafe 的第一個 System One 模型：你給它一段 state 和一組有型別的 questions，它回傳有型別的 answers、機率分布，部分題型還有 confidence。它不寫文章、不接話、不生成程式碼。</strong></p>
-<p><strong>它解決的不是「AI 不夠聰明」，而是「AI 回傳一段字串，程式還要 parse、validate、祈禱它不要亂」。</strong> Jev 把輸出空間事先鎖死，讓程式可以直接 <code>if</code>、<code>switch</code>、排序、路由。</p>
-<p>這篇不把它捧成「LLM 殺手」。它比較像把 LLM 從某些 workflow 位置拿掉：需要生成的地方留給 LLM，需要一個快速、可校準的判斷時，交給 Jev。</p>
+  <p><strong>Jev 是 TypeSafe 的第一個 System One 模型</strong>。你給它一段 state 和一組有型別的 questions，它回傳有型別的 answers 與機率分布，部分題型還有 confidence。它不寫文章、不接話、不生成程式碼。</p>
+<p>它解決的不是「AI 不夠聰明」，而是「AI 回傳一段字串，程式還要 parse、validate、祈禱它不要亂」。Jev 把輸出空間事先鎖死，讓程式可以直接 <code>if</code>、<code>switch</code>、排序、路由。</p>
+<p>這篇不把它捧成「LLM 殺手」。它把 LLM 從某些 workflow 位置拿掉：需要生成的地方留給 LLM，需要快速、可校準的判斷時交給 Jev。</p>
 
 </aside>
 
@@ -1077,7 +1060,7 @@ persistent KV 壓到 1/8。
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">state → 生成一段文字 → parse → validate → 程式才能用
 </span></span></code></pre></div><p>Jev 的流程是：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">state + typed questions → typed answers → 程式直接用
-</span></span></code></pre></div><p>差別不只是快。<strong>字串是萬用的，所以它也什麼都可能變成</strong>：一段很順但錯的解釋、一個格式跑掉的 JSON、一次不必要的拒答。Jev 的輸出被限制在你事先定義的選項或級別裡，所以它不可能吐出 schema 外的型別；但這不代表它不會判斷錯。</p>
+</span></span></code></pre></div><p>差別不只是快。字串是萬用的，所以它也什麼都可能變成：一段很順但錯的解釋、一個格式跑掉的 JSON，或一次不必要的拒答。Jev 的輸出被限制在你事先定義的選項或級別裡。它不可能吐出 schema 外的型別，但這不代表它不會判斷錯。</p>
 <p>官方說它「不會幻覺」，精確的意思是：<strong>它不會在格式上幻覺</strong>。答案仍然可能是錯的，confidence 也不是正確率。這兩件事要分開看。</p>
 <blockquote>
 <p>System One 這個名字來自 Kahneman 的《快思慢想》；Jev 則取自經濟學家 William Stanley Jevons。命名想表達的是：把「快速、直覺式的判斷」變成一種可被軟體依賴的介面。</p>
@@ -1209,13 +1192,13 @@ persistent KV 壓到 1/8。
     F --&gt;|是| G[Noul&lt;br/&gt;0 到 1]
     F --&gt;|否| H[拆成多個問題&lt;br/&gt;或改用生成模型]</pre><p>三個最常見的選錯方式：</p>
 <ul>
-<li><strong>拿 Choice 問程度。</strong> 「這客戶多生氣？」應該是 Score，不是 <code>calm / angry / very angry</code> 的 Choice。</li>
-<li><strong>拿 Noul 問程度。</strong> Noul 的 0.8 是「這個命題為真的機率」，不是「強度 80%」。要程度就用 Score。</li>
-<li><strong>把多個判斷塞進一題。</strong> 「這份履歷好嗎？」同時混了經驗、領域、地點、薪資。拆成多題，再用程式加權，才會可控。</li>
+<li>拿 Choice 問程度。「這客戶多生氣？」應該是 Score，不是 <code>calm / angry / very angry</code> 的 Choice。</li>
+<li>拿 Noul 問程度。Noul 的 0.8 是「這個命題為真的機率」，不是「強度 80%」。要程度就用 Score。</li>
+<li>把多個判斷塞進一題。「這份履歷好嗎？」同時混了經驗、領域、地點、薪資。拆成多題，再用程式加權，才會可控。</li>
 </ul>
-<p>Score 還有一個很容易踩的坑：<strong>每個級別是獨立判斷的，模型看不到級別編號，也看不到隔壁級別。</strong> 所以 <code>criteria: [&quot;0&quot;, &quot;1&quot;, &quot;2&quot;]</code> 幾乎一定不穩；要寫「什麼情況算這一級」，不是寫數字。</p>
+<p>Score 還有一個很容易踩的坑：每個級別是獨立判斷的。模型看不到級別編號，也看不到隔壁級別。所以 <code>criteria: [&quot;0&quot;, &quot;1&quot;, &quot;2&quot;]</code> 幾乎一定不穩；要寫「什麼情況算這一級」，不是寫數字。</p>
 <h2 id="4-為什麼快為什麼便宜">4. 為什麼快、為什麼便宜</h2>
-<p>先看最實際的數：同一個決策，LLM 的 end-to-end 延遲是 <strong>3–329 秒</strong>，Jev 是 <strong>70–500ms</strong>；input 價格是 <strong>$0.042 / MTok</strong>，而且 output 免費。</p>
+<p>先看最實際的數：同一個決策，LLM 的 end-to-end 延遲是 <strong>3–329 秒</strong>，Jev 是 <strong>70–500ms</strong>。input 價格是 <strong>$0.042 / MTok</strong>，而且 output 免費。</p>
 <p><img alt="Jev 與前沿 LLM 的延遲、價格差距" loading="lazy" src="/blog/posts/jev-system-one-decision-model/images/01_latency_cost.webp"></p>
 <p><em>圖一：左邊是 end-to-end 延遲，右邊是 input token 價格。LLM 的延遲區間取自 TypeSafe 引用的 benchmark，價格為前沿模型常見區間；不代表所有模型、所有任務。</em></p>
 <p>真正讓成本拉開的，不只是單價，而是<strong>同一個 state 不必重送 N 次</strong>。官方用 GDPR 維基百科文章做了一個 13 題的 cookbook：</p>
@@ -1227,10 +1210,10 @@ persistent KV 壓到 1/8。
 </ul>
 <p>結果是 <strong>12.2x 便宜、10.0x 快</strong>，而且 5 次重複實驗的回答沒有因為批次而改變。</p>
 <p><img alt="13 題一次送出與逐題送出的成本、延遲比較" loading="lazy" src="/blog/posts/jev-system-one-decision-model/images/03_parallel_batching.webp"></p>
-<p><em>圖二：批次把文件成本從 13 次壓成 1 次。注意「10x 快」是逐題<strong>序列</strong>呼叫的比較；如果你把 13 個請求並行送出，延遲差距會縮小，但 token 成本不會。</em></p>
-<p>官方另外公布了一組更複雜的 workflow eval：<strong>193.6x faster、444.6x cheaper</strong>。這個數字來自 4 個 workflow，官方自己說可能是 real-world 偏高的一端；首頁的 40x–200x、40x–444.6x 又是不同基準。<strong>看到倍數先問「跟什麼比、怎麼跑」，不要直接把數字的最高值當通則。</strong></p>
+<p><em>圖二：批次把文件成本從 13 次壓成 1 次。注意「10x 快」是逐題<strong>序列</strong>呼叫的比較。如果你把 13 個請求並行送出，延遲差距會縮小，但 token 成本不會。</em></p>
+<p>官方另外公布了一組更複雜的 workflow eval：<strong>193.6x faster、444.6x cheaper</strong>。這個數字來自 4 個 workflow，官方自己說可能是 real-world 偏高的一端。首頁的 40x–200x、40x–444.6x 又是不同基準。<strong>看到倍數先問「跟什麼比、怎麼跑」，不要直接把數字的最高值當通則。</strong></p>
 <h2 id="5-confidence-不是裝飾是路由條件">5. Confidence 不是裝飾，是路由條件</h2>
-<p>Choice 和 Score 都會回傳 <code>probabilities</code> 與 <code>confidence</code>。<code>confidence</code> 是把整個分布壓成 0–1 的一個統計量：全部集中在一個答案時是 1，平均分散時接近 0。</p>
+<p>Choice 和 Score 都會回傳 <code>probabilities</code> 與 <code>confidence</code>。<code>confidence</code> 是把整個分布壓成 0–1 的統計量。全部集中在一個答案時是 1，平均分散時接近 0。</p>
 <p>以 Choice 為例，若有 \(n\) 個選項、最高機率是 \(p_{\max}\)：</p>
 $$
 \text{confidence} = \frac{p_{\max} - \frac{1}{n}}{1 - \frac{1}{n}}
@@ -1243,14 +1226,14 @@ $$<p>所以回傳的 <code>confidence</code> 是 <strong>0.42</strong>。這不�
 <p>Noul 沒有獨立的 <code>confidence</code>，因為它只有是／否兩個結果；如果你硬要換算成同一把尺：</p>
 $$
 \text{confidence} = |2p - 1|
-$$<p><code>p = 0.9</code> 會得到 0.8，<code>p = 0.5</code> 會得到 0。<strong>Score 的公式又不一樣</strong>：因為級別有順序，官方用「機率加權的平均距離」來算，會懲罰離峰值較遠的機率。不要拿 Choice 的公式套 Score。</p>
+$$<p><code>p = 0.9</code> 會得到 0.8，<code>p = 0.5</code> 會得到 0。Score 的公式又不一樣。因為級別有順序，官方用「機率加權的平均距離」來算，會懲罰離峰值較遠的機率。不要拿 Choice 的公式套 Score。</p>
 <p>拿到 confidence 之後，程式通常分三條路：</p>
 <pre class="mermaid">flowchart TD
     A[answer + confidence] --&gt; B{confidence 高於門檻？}
     B --&gt;|是| C[自動執行]
     B --&gt;|否| D{風險高嗎？}
     D --&gt;|是| E[人工覆核]
-    D --&gt;|否| F[要求確認或收集更多資訊]</pre><p>門檻不是一個全站共用的數字。官方建議依風險調整：低風險、可回復的操作可以寬鬆；高風險、不可逆的操作應該更嚴格，甚至要求人工確認。文件裡的 0.5 只是一個「明顯不確定就不要猜」的起步地板，不是通用答案。</p>
+    D --&gt;|否| F[要求確認或收集更多資訊]</pre><p>門檻不是一個全站共用的數字。官方建議依風險調整。低風險、可回復的操作可以寬鬆；高風險、不可逆的操作應該更嚴格，甚至要求人工確認。文件裡的 0.5 只是一個「明顯不確定就不要猜」的起步地板，不是通用答案。</p>
 <p>還有一個很重要的區別：<strong>confidence 高只代表分布集中，不代表答案正確。</strong> 一個模型可以非常有信心地錯。confidence 能幫你決定「要不要動作」，但不能取代 ground truth 驗證。</p>
 <h2 id="6-它不該當-agent該當-agent-的-guardrail">6. 它不該當 Agent，該當 Agent 的 guardrail</h2>
 <p>Jev 沒有工具呼叫、沒有記憶、沒有「下一步要做什麼」。它不是 agent，也不負責 chain-of-thought。它只回答你問的那個問題。</p>
@@ -1291,16 +1274,16 @@ $$<p><code>p = 0.9</code> 會得到 0.8，<code>p = 0.5</code> 會得到 0。<st
 <p>官方對 Jev 的定位是 <strong>atomic gut-check</strong>：一個很懂領域的人，在幾秒內可以做出的判斷。如果一個問題需要 extended reasoning，正確做法是拆成多個問題，或留給 LLM，而不是叫 Jev「想清楚一點」。</p>
 <h2 id="7-實務上最容易踩的六個坑">7. 實務上最容易踩的六個坑</h2>
 <ol>
-<li><strong>用數字當 Score 的級別。</strong> <code>[&quot;0&quot;, &quot;1&quot;, &quot;2&quot;]</code> 沒有語意，模型只能猜。寫「什麼情況算這一級」。</li>
-<li><strong>把 Noul 當程度量表。</strong> Noul 的 0.8 是命題為真的機率，不是強度。要程度就用 Score。</li>
-<li><strong>不同長度的 Score 直接相加。</strong> 3 級和 4 級的 <code>score</code> 範圍不同，先除以最高級別歸一化，再加權。</li>
-<li><strong>全站共用一個 threshold。</strong> 高風險與低風險的容忍度不同；threshold 應該跟動作綁在一起。</li>
-<li><strong>用 <code>jev-latest</code> 卻調了 threshold。</strong> alias 會隨版本移動，答案與 confidence 可能跟著變；要 pin 版本。</li>
-<li><strong>忽略語言與領域。</strong> 官方明確說英文是目前最準的語言，CJK 有支援但沒有同等準確度；上線前一定用自己的資料測。</li>
+<li>用數字當 Score 的級別。<code>[&quot;0&quot;, &quot;1&quot;, &quot;2&quot;]</code> 沒有語意，模型只能猜。寫「什麼情況算這一級」。</li>
+<li>把 Noul 當程度量表。Noul 的 0.8 是命題為真的機率，不是強度。要程度就用 Score。</li>
+<li>不同長度的 Score 直接相加。3 級和 4 級的 <code>score</code> 範圍不同，先除以最高級別歸一化，再加權。</li>
+<li>全站共用一個 threshold。高風險與低風險的容忍度不同；threshold 應該跟動作綁在一起。</li>
+<li>用 <code>jev-latest</code> 卻調了 threshold。alias 會隨版本移動，答案與 confidence 可能跟著變；要 pin 版本。</li>
+<li>忽略語言與領域。官方明確說英文是目前最準的語言，CJK 有支援但沒有同等準確度。上線前一定用自己的資料測。</li>
 </ol>
 <p>第 3 點值得用一張圖說明：</p>
 <p><img alt="Score 原始總分與歸一化後的排名反轉" loading="lazy" src="/blog/posts/jev-system-one-decision-model/images/04_score_normalization.webp"></p>
-<p><em>圖四：示意。3 級與 4 級的原始分數不能直接相加；先除以該題最高級別，再加權，排序才不會被級距大小綁架。</em></p>
+<p><em>圖四：示意。3 級與 4 級的原始分數不能直接相加。先除以該題最高級別，再加權，排序才不會被級距大小綁架。</em></p>
 <p>還有一個觀念上的坑：<strong>「type-safe」不等於「truth-safe」。</strong> Jev 保證答案落在你給的型別裡，不保證那個答案符合現實。這是它比 LLM 可靠的地方，也是它仍然需要驗證的地方。</p>
 <p><img alt="type-safe 只保證格式合法，不保證語意正確" loading="lazy" src="/blog/posts/jev-system-one-decision-model/images/05_type_safe_vs_truth_safe.webp"></p>
 <p><em>圖五：type-safe 只涵蓋右半邊；truth-safe 是另一個維度。Jev 把失敗模式移到右下角——可預測，但仍要驗證。</em></p>
@@ -1309,10 +1292,10 @@ $$<p><code>p = 0.9</code> 會得到 0.8，<code>p = 0.5</code> 會得到 0。<st
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">生成一段話 → parse → validate → 希望它不要亂
 </span></span></code></pre></div><p>改成：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">給定 state 與問題 → 直接拿到可分支的答案
-</span></span></code></pre></div><p>它不會取代 LLM。它會把 LLM 從 workflow 裡一些不需要生成的位置拿掉，讓那些位置變成比較穩、比較快、比較便宜的另一種呼叫。</p>
-<p>如果你手上有一個決策，可以拆成 3–10 個 atomic questions，而且每個問題的答案空間是固定的，那 Jev 很可能值得試。如果答案需要長篇推理、需要生成、或你連「什麼叫好」都還說不清楚，先別急著把 prompt 換成 API。</p>
+</span></span></code></pre></div><p>它不會取代 LLM。它會把 LLM 從 workflow 裡不需要生成的位置拿掉。那些位置會變成比較穩、比較快、比較便宜的另一種呼叫。</p>
+<p>如果你手上有一個決策，可以拆成 3–10 個 atomic questions，且每個問題的答案空間固定，那 Jev 值得試。如果答案需要長篇推理或生成，或你連「什麼叫好」都說不清楚，先別急著把 prompt 換成 API。</p>
 <p><img alt="Jev 與 LLM 的決策邊界" loading="lazy" src="/blog/posts/jev-system-one-decision-model/images/06_decision_boundary.webp"></p>
-<p><em>圖六：概念示意。答案可列舉、且能拆成單步判斷時，Jev 是 workflow 裡的一顆 if；需要生成或多步推理時，才交給 LLM。</em></p>
+<p><em>圖六：概念示意。答案可列舉、且能拆成單步判斷時，Jev 是 workflow 裡的一顆 if。需要生成或多步推理時，才交給 LLM。</em></p>
 <p><strong>不是每個 AI 都需要會聊天。有些 AI，只需要在程式裡當一個很會判斷的 <code>if</code>。</strong></p>
 <hr>
 <h2 id="參考資料">參考資料</h2>
